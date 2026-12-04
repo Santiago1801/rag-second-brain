@@ -70,10 +70,7 @@ class PostgresNoteRepository:
 
     def get_by_id(self, note_id: str) -> Note | None:
         with self._session_factory() as session:
-            stmt = select(DocumentModel).where(
-                DocumentModel.id == note_id,
-                DocumentModel.source_type == DocumentSourceType.NOTE.value,
-            )
+            stmt = select(DocumentModel).where(DocumentModel.id == note_id)
             row = session.execute(stmt).scalar_one_or_none()
             return _to_domain(row) if row is not None else None
 
@@ -84,9 +81,7 @@ class PostgresNoteRepository:
         tag: str | None = None,
     ) -> list[Note]:
         with self._session_factory() as session:
-            stmt = select(DocumentModel).where(
-                DocumentModel.source_type == DocumentSourceType.NOTE.value
-            )
+            stmt = select(DocumentModel)
             if group_name is not None:
                 stmt = stmt.where(DocumentModel.group_name == group_name)
 
@@ -108,10 +103,7 @@ class PostgresNoteRepository:
     def delete(self, note_id: str) -> bool:
         with self._session_factory() as session:
             try:
-                stmt = select(DocumentModel).where(
-                    DocumentModel.id == note_id,
-                    DocumentModel.source_type == DocumentSourceType.NOTE.value,
-                )
+                stmt = select(DocumentModel).where(DocumentModel.id == note_id)
                 row = session.execute(stmt).scalar_one_or_none()
                 if row is None:
                     return False

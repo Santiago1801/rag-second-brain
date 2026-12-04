@@ -112,8 +112,8 @@ data/
 - [x] Estructura del monorepo (`frontend/`, `backend/`, `docker-compose.yml` con PostgreSQL + `pgvector`, `data/` en `.gitignore`, `.env.example`).
 - [x] Adaptador OpenAI-compatible funcionando con **LM Studio** (y configurable para OpenAI / NVIDIA NIM).
 - [x] Editor Markdown con barra guiada, guardado en `data/notes/*.md` y gestión de grupos/etiquetas.
-- [ ] Importación inicial de `.md`, `.txt` y `.pdf` + pipeline de chunking e indexación incremental.
-- [ ] Chat RAG global y filtrado con citas verificables a las notas fuente.
+- [x] Importación inicial de `.md`, `.txt` y `.pdf` + pipeline de chunking e indexación incremental.
+- [x] Chat RAG global y filtrado con citas verificables a las notas fuente.
 
 ### Fase 2 — Modo Aprendizaje (Cuestionarios + Repaso Espaciado)
 - [ ] Selector de documentos/grupos para sesiones de estudio.

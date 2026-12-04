@@ -8,14 +8,20 @@ from fastapi.responses import JSONResponse
 
 from rag_brain.domain.exceptions import (
     ConfigurationError,
+    ConversationNotFoundError,
     DomainError,
     EmbeddingDimensionMismatchError,
+    EmbeddingModelMismatchError,
+    EmptyDocumentContentError,
     InvalidNoteError,
     NoteNotFoundError,
     ProviderConnectionError,
+    UnsupportedFileFormatError,
 )
 from rag_brain.infrastructure.config.settings import Settings
 from rag_brain.presentation.dependencies import get_settings
+from rag_brain.presentation.routers.chat import router as chat_router
+from rag_brain.presentation.routers.documents import router as documents_router
 from rag_brain.presentation.routers.health import router as health_router
 from rag_brain.presentation.routers.notes import router as notes_router
 
@@ -59,10 +65,38 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> JSONResponse:
         return JSONResponse(status_code=422, content={"detail": str(exc)})
 
+    @app.exception_handler(EmbeddingModelMismatchError)
+    async def handle_embedding_model_mismatch_error(
+        _request: Request,
+        exc: EmbeddingModelMismatchError,
+    ) -> JSONResponse:
+        return JSONResponse(status_code=409, content={"detail": str(exc)})
+
+    @app.exception_handler(UnsupportedFileFormatError)
+    async def handle_unsupported_file_format_error(
+        _request: Request,
+        exc: UnsupportedFileFormatError,
+    ) -> JSONResponse:
+        return JSONResponse(status_code=415, content={"detail": str(exc)})
+
+    @app.exception_handler(EmptyDocumentContentError)
+    async def handle_empty_document_content_error(
+        _request: Request,
+        exc: EmptyDocumentContentError,
+    ) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"detail": str(exc)})
+
     @app.exception_handler(NoteNotFoundError)
     async def handle_note_not_found_error(
         _request: Request,
         exc: NoteNotFoundError,
+    ) -> JSONResponse:
+        return JSONResponse(status_code=404, content={"detail": str(exc)})
+
+    @app.exception_handler(ConversationNotFoundError)
+    async def handle_conversation_not_found_error(
+        _request: Request,
+        exc: ConversationNotFoundError,
     ) -> JSONResponse:
         return JSONResponse(status_code=404, content={"detail": str(exc)})
 
@@ -82,6 +116,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(health_router)
     app.include_router(notes_router)
+    app.include_router(documents_router)
+    app.include_router(chat_router)
     return app
 
 

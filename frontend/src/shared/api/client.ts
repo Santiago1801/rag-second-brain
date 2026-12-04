@@ -98,3 +98,25 @@ export function putJson<TResponse, TBody = unknown>(
 export function deleteRequest(path: string, signal?: AbortSignal): Promise<void> {
   return requestJson<void>("DELETE", path, { signal });
 }
+
+export async function postFormData<TResponse>(
+  path: string,
+  formData: FormData,
+  signal?: AbortSignal,
+): Promise<TResponse> {
+  const response = await fetch(buildUrl(path), {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+    },
+    body: formData,
+    signal,
+  });
+
+  if (!response.ok) {
+    const message = await extractErrorMessage(response, path);
+    throw new ApiError(message, response.status);
+  }
+
+  return (await response.json()) as TResponse;
+}

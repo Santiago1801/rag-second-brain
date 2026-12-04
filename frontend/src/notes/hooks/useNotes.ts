@@ -1,7 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { Note } from "../../shared/types/note";
-import { createNote, deleteNote, listNotes, updateNote } from "../services/notesService";
+import {
+  createNote,
+  deleteNote,
+  importDocument,
+  indexDocument,
+  listNotes,
+  reindexAllDocuments,
+  updateNote,
+} from "../services/notesService";
 
 export interface NoteDraft {
   title: string;
@@ -21,6 +29,9 @@ export interface NotesWorkspaceState {
   isLoading: boolean;
   isSaving: boolean;
   isDeleting: boolean;
+  isImporting: boolean;
+  isIndexing: boolean;
+  isReindexing: boolean;
   error: string | null;
   feedback: string | null;
   selectNote: (note: Note) => void;
@@ -29,6 +40,9 @@ export interface NotesWorkspaceState {
   updateDraft: (patch: Partial<NoteDraft>) => void;
   saveNote: () => Promise<void>;
   deleteActiveNote: () => Promise<void>;
+  importFile: (file: File, groupName: string) => Promise<void>;
+  indexActiveNote: () => Promise<void>;
+  reindexAll: () => Promise<void>;
   refresh: () => Promise<void>;
   dismissBanner: () => void;
 }
@@ -69,7 +83,15 @@ function sameStringArray(a: readonly string[], b: readonly string[]): boolean {
   return a.every((item, index) => item === b[index]);
 }
 
-export function useNotes(): NotesWorkspaceState {
+interface UseNotesOptions {
+  externalSelectedNoteId?: string | null;
+  onExternalNoteConsumed?: () => void;
+}
+
+export function useNotes(options?: UseNotesOptions): NotesWorkspaceState {
+  const externalSelectedNoteId = options?.externalSelectedNoteId ?? null;
+  const onExternalNoteConsumed = options?.onExternalNoteConsumed;
+
   const [notes, setNotes] = useState<Note[]>([]);
   const [groups, setGroups] = useState<string[]>([]);
   const [selectedGroup, setSelectedGroupState] = useState<string | null>(null);
@@ -79,26 +101,31 @@ export function useNotes(): NotesWorkspaceState {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
+  const [isImporting, setIsImporting] = useState<boolean>(false);
+  const [isIndexing, setIsIndexing] = useState<boolean>(false);
+  const [isReindexing, setIsReindexing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  const pendingPreferredNoteIdRef = useRef<string | null>(externalSelectedNoteId);
 
   const loadNotes = useCallback(
     async (
       groupFilter: string | null,
-      options?: { preferredNoteId?: string | null; keepNewDraft?: boolean; signal?: AbortSignal },
+      loadOptions?: { preferredNoteId?: string | null; keepNewDraft?: boolean; signal?: AbortSignal },
     ) => {
       setIsLoading(true);
       setError(null);
       try {
-        const response = await listNotes({ group: groupFilter }, options?.signal);
+        const response = await listNotes({ group: groupFilter }, loadOptions?.signal);
         setNotes(response.items);
         setGroups(response.groups);
 
-        if (options?.keepNewDraft) {
+        if (loadOptions?.keepNewDraft) {
           return;
         }
 
-        const preferredId = options?.preferredNoteId;
+        const preferredId = loadOptions?.preferredNoteId;
         if (preferredId) {
           const matched = response.items.find((item) => item.id === preferredId);
           if (matched) {
@@ -137,9 +164,38 @@ export function useNotes(): NotesWorkspaceState {
 
   useEffect(() => {
     const controller = new AbortController();
-    void loadNotes(selectedGroup, { signal: controller.signal });
+    const preferredNoteId = pendingPreferredNoteIdRef.current;
+    pendingPreferredNoteIdRef.current = null;
+    void loadNotes(selectedGroup, { preferredNoteId, signal: controller.signal });
     return () => controller.abort();
   }, [loadNotes, selectedGroup]);
+
+  useEffect(() => {
+    if (!externalSelectedNoteId) {
+      return;
+    }
+
+    const matched = notes.find((item) => item.id === externalSelectedNoteId);
+    if (matched) {
+      setActiveNote(matched);
+      setIsNewDraft(false);
+      setDraft(noteToDraft(matched));
+      setError(null);
+      setFeedback(null);
+      onExternalNoteConsumed?.();
+      return;
+    }
+
+    if (selectedGroup !== null) {
+      pendingPreferredNoteIdRef.current = externalSelectedNoteId;
+      setSelectedGroupState(null);
+    } else if (!isLoading) {
+      pendingPreferredNoteIdRef.current = externalSelectedNoteId;
+      void loadNotes(null, { preferredNoteId: externalSelectedNoteId }).finally(() => {
+        onExternalNoteConsumed?.();
+      });
+    }
+  }, [externalSelectedNoteId, isLoading, loadNotes, notes, onExternalNoteConsumed, selectedGroup]);
 
   const isDirty = useMemo(() => {
     const normalizedGroup = draft.groupName.trim() || "General";
@@ -228,9 +284,11 @@ export function useNotes(): NotesWorkspaceState {
       const nextGroupFilter =
         selectedGroup !== null && selectedGroup !== saved.group_name ? null : selectedGroup;
       if (nextGroupFilter !== selectedGroup) {
+        pendingPreferredNoteIdRef.current = saved.id;
         setSelectedGroupState(nextGroupFilter);
+      } else {
+        await loadNotes(nextGroupFilter, { preferredNoteId: saved.id });
       }
-      await loadNotes(nextGroupFilter, { preferredNoteId: saved.id });
       setFeedback(`Saved to data/${saved.file_path}`);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to save note.";
@@ -262,6 +320,100 @@ export function useNotes(): NotesWorkspaceState {
     }
   }, [activeNote, loadNotes, selectedGroup]);
 
+  const importFile = useCallback(
+    async (file: File, groupName: string) => {
+      setIsImporting(true);
+      setError(null);
+      setFeedback(null);
+
+      try {
+        const result = await importDocument({
+          file,
+          groupName: groupName.trim() || "General",
+          autoIndex: true,
+        });
+
+        const nextGroupFilter =
+          selectedGroup !== null && selectedGroup !== result.document.group_name
+            ? null
+            : selectedGroup;
+
+        if (nextGroupFilter !== selectedGroup) {
+          pendingPreferredNoteIdRef.current = result.document.id;
+          setSelectedGroupState(nextGroupFilter);
+        } else {
+          await loadNotes(nextGroupFilter, { preferredNoteId: result.document.id });
+        }
+
+        if (result.indexing_warning) {
+          setFeedback(
+            `Imported "${result.document.title}" to data/${result.document.file_path}, ` +
+              `but indexing failed: ${result.indexing_warning}`,
+          );
+        } else {
+          setFeedback(
+            `Imported "${result.document.title}" (${result.chunks_indexed} ` +
+              `${result.chunks_indexed === 1 ? "chunk" : "chunks"} indexed).`,
+          );
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Failed to import document.";
+        setError(message);
+      } finally {
+        setIsImporting(false);
+      }
+    },
+    [loadNotes, selectedGroup],
+  );
+
+  const indexActiveNote = useCallback(async () => {
+    if (activeNote === null) {
+      return;
+    }
+
+    setIsIndexing(true);
+    setError(null);
+    setFeedback(null);
+
+    try {
+      const result = await indexDocument(activeNote.id, true);
+      await loadNotes(selectedGroup, { preferredNoteId: activeNote.id });
+      setFeedback(
+        `Indexed ${result.chunks_indexed} ${result.chunks_indexed === 1 ? "chunk" : "chunks"} ` +
+          `with ${result.embedding_model} (${result.embedding_dimensions}d).`,
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to index document.";
+      setError(message);
+    } finally {
+      setIsIndexing(false);
+    }
+  }, [activeNote, loadNotes, selectedGroup]);
+
+  const reindexAll = useCallback(async () => {
+    setIsReindexing(true);
+    setError(null);
+    setFeedback(null);
+
+    try {
+      const summary = await reindexAllDocuments(true);
+      await loadNotes(selectedGroup, {
+        preferredNoteId: activeNote?.id ?? null,
+        keepNewDraft: isNewDraft,
+      });
+      setFeedback(
+        `Reindexed ${summary.indexed_documents}/${summary.total_documents} documents ` +
+          `(${summary.total_chunks} chunks, ${summary.embedding_model}).` +
+          (summary.failed_documents > 0 ? ` ${summary.failed_documents} failed.` : ""),
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to reindex documents.";
+      setError(message);
+    } finally {
+      setIsReindexing(false);
+    }
+  }, [activeNote?.id, isNewDraft, loadNotes, selectedGroup]);
+
   const refresh = useCallback(async () => {
     await loadNotes(selectedGroup, {
       preferredNoteId: activeNote?.id ?? null,
@@ -285,6 +437,9 @@ export function useNotes(): NotesWorkspaceState {
     isLoading,
     isSaving,
     isDeleting,
+    isImporting,
+    isIndexing,
+    isReindexing,
     error,
     feedback,
     selectNote,
@@ -293,6 +448,9 @@ export function useNotes(): NotesWorkspaceState {
     updateDraft,
     saveNote,
     deleteActiveNote,
+    importFile,
+    indexActiveNote,
+    reindexAll,
     refresh,
     dismissBanner,
   };

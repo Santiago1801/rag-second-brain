@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
-import { ChatPlaceholder } from "./chat/ChatPlaceholder";
+import { ChatWorkspace } from "./chat/ChatWorkspace";
 import { GraphPlaceholder } from "./graph/GraphPlaceholder";
 import { LearningPlaceholder } from "./learning/LearningPlaceholder";
 import { NotesWorkspace } from "./notes/NotesWorkspace";
@@ -20,8 +20,20 @@ const NAV_ITEMS: ReadonlyArray<{ id: ModuleKey; label: string }> = [
 
 export function App() {
   const [activeModule, setActiveModule] = useState<ModuleKey>("notes");
+  const [targetNoteId, setTargetNoteId] = useState<string | null>(null);
   const status = useSystemStatus();
   const apiBaseUrl = getApiBaseUrl();
+
+  const handleOpenDocument = useCallback((documentId: string) => {
+    setTargetNoteId(documentId);
+    setActiveModule("notes");
+  }, []);
+
+  const handleExternalNoteConsumed = useCallback(() => {
+    setTargetNoteId(null);
+  }, []);
+
+  const isWideModule = activeModule === "notes" || activeModule === "chat";
 
   return (
     <div className="app-shell">
@@ -45,9 +57,14 @@ export function App() {
         </nav>
       </aside>
 
-      <main className={`content ${activeModule === "notes" ? "content-wide" : ""}`}>
-        {activeModule === "notes" && <NotesWorkspace />}
-        {activeModule === "chat" && <ChatPlaceholder />}
+      <main className={`content ${isWideModule ? "content-wide" : ""}`}>
+        {activeModule === "notes" && (
+          <NotesWorkspace
+            externalSelectedNoteId={targetNoteId}
+            onExternalNoteConsumed={handleExternalNoteConsumed}
+          />
+        )}
+        {activeModule === "chat" && <ChatWorkspace onOpenDocument={handleOpenDocument} />}
         {activeModule === "graph" && <GraphPlaceholder />}
         {activeModule === "learning" && <LearningPlaceholder />}
         {activeModule === "settings" && (

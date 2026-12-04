@@ -153,6 +153,48 @@ class Note:
             updated_at=timestamp,
         )
 
+    @classmethod
+    def create_imported(
+        cls,
+        *,
+        title: str,
+        content: str,
+        file_path: str,
+        group_name: str | None = None,
+        tags: Iterable[str] = (),
+        document_id: str | None = None,
+        now: datetime | None = None,
+    ) -> Note:
+        """Create a validated imported document entity backed by `data/imports/`."""
+        cleaned_title = _validate_title(title)
+        resolved_id = (document_id or str(uuid.uuid4())).strip()
+        if not resolved_id:
+            raise InvalidNoteError("Document id cannot be empty.")
+        cleaned_path = file_path.strip()
+        if not cleaned_path:
+            raise InvalidNoteError("Imported document file_path cannot be empty.")
+
+        cleaned_group = _normalize_group(group_name)
+        cleaned_tags = normalize_tags(tags)
+        slug = slugify_title(cleaned_title)
+        content_hash = compute_content_hash(cleaned_title, content)
+        timestamp = now or datetime.now(UTC)
+
+        return cls(
+            id=resolved_id,
+            title=cleaned_title,
+            slug=slug,
+            group_name=cleaned_group,
+            tags=cleaned_tags,
+            content=content,
+            content_hash=content_hash,
+            file_path=cleaned_path,
+            source_type=DocumentSourceType.IMPORT,
+            indexing_status=IndexingStatus.PENDING,
+            created_at=timestamp,
+            updated_at=timestamp,
+        )
+
     def with_updates(
         self,
         *,
@@ -169,9 +211,12 @@ class Note:
         new_group = self.group_name if group_name is None else _normalize_group(group_name)
         new_tags = self.tags if tags is None else normalize_tags(tags)
         new_slug = slugify_title(new_title)
-        new_file_path = (
-            file_path if file_path is not None else build_note_file_path(new_slug, self.id)
-        )
+        if file_path is not None:
+            new_file_path = file_path
+        elif self.source_type == DocumentSourceType.IMPORT:
+            new_file_path = self.file_path
+        else:
+            new_file_path = build_note_file_path(new_slug, self.id)
         new_hash = compute_content_hash(new_title, new_content)
         new_status = (
             IndexingStatus.PENDING if new_hash != self.content_hash else self.indexing_status

@@ -5,9 +5,10 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import replace
 
-from rag_brain.domain.entities.note import Note
+from rag_brain.domain.entities.note import DocumentSourceType, Note
 from rag_brain.domain.exceptions import NoteNotFoundError
 from rag_brain.domain.ports.note_ports import NoteFileStoragePort, NoteRepositoryPort
+from rag_brain.domain.ports.rag_ports import ImportedFileStoragePort
 
 
 class CreateNoteUseCase:
@@ -109,6 +110,10 @@ class UpdateNoteUseCase:
             group_name=group_name,
             tags=tags,
         )
+
+        if existing.source_type == DocumentSourceType.IMPORT:
+            return self._repository.save(updated)
+
         written_path = self._file_storage.write_note(updated)
         if written_path != updated.file_path:
             updated = replace(updated, file_path=written_path)
@@ -132,15 +137,17 @@ class UpdateNoteUseCase:
 
 
 class DeleteNoteUseCase:
-    """Delete an existing note from the repository and remove its Markdown file."""
+    """Delete an existing note or imported document from DB and remove its local file."""
 
     def __init__(
         self,
         repository: NoteRepositoryPort,
         file_storage: NoteFileStoragePort,
+        import_storage: ImportedFileStoragePort | None = None,
     ) -> None:
         self._repository = repository
         self._file_storage = file_storage
+        self._import_storage = import_storage
 
     def execute(self, note_id: str) -> None:
         existing = self._repository.get_by_id(note_id)
@@ -151,4 +158,8 @@ class DeleteNoteUseCase:
         if not deleted:
             raise NoteNotFoundError(note_id)
 
-        self._file_storage.delete_note(existing.file_path)
+        if existing.source_type == DocumentSourceType.IMPORT:
+            if self._import_storage is not None:
+                self._import_storage.delete_import(existing.file_path)
+        else:
+            self._file_storage.delete_note(existing.file_path)

@@ -14,10 +14,12 @@ interface NoteEditorPanelProps {
   isDirty: boolean;
   isSaving: boolean;
   isDeleting: boolean;
+  isIndexing: boolean;
   error: string | null;
   feedback: string | null;
   onUpdateDraft: (patch: Partial<NoteDraft>) => void;
   onSave: () => Promise<void>;
+  onIndex: () => Promise<void>;
   onDelete: () => Promise<void>;
   onDismissBanner: () => void;
 }
@@ -42,10 +44,12 @@ export function NoteEditorPanel({
   isDirty,
   isSaving,
   isDeleting,
+  isIndexing,
   error,
   feedback,
   onUpdateDraft,
   onSave,
+  onIndex,
   onDelete,
   onDismissBanner,
 }: NoteEditorPanelProps) {
@@ -83,7 +87,8 @@ export function NoteEditorPanel({
     }
   };
 
-  const canSave = !isSaving && !isDeleting && draft.title.trim().length > 0;
+  const busy = isSaving || isDeleting || isIndexing;
+  const canSave = !busy && draft.title.trim().length > 0;
   const showEditor = viewMode === "edit" || viewMode === "split";
   const showPreview = viewMode === "preview" || viewMode === "split";
 
@@ -124,6 +129,9 @@ export function NoteEditorPanel({
               <span className={statusClassName(activeNote.indexing_status)}>
                 {activeNote.indexing_status}
               </span>
+              {activeNote.source_type === "import" && (
+                <span className="badge badge-neutral">imported</span>
+              )}
               <code className="file-path-badge">data/{activeNote.file_path}</code>
             </>
           ) : (
@@ -133,11 +141,30 @@ export function NoteEditorPanel({
         </div>
 
         <div className="editor-actions">
+          {activeNote && !isNewDraft && (
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={busy || isDirty}
+              title={
+                isDirty
+                  ? "Save your edits before indexing this document"
+                  : "Chunk and generate pgvector embeddings for this document"
+              }
+              onClick={() => void onIndex()}
+            >
+              {isIndexing
+                ? "Indexing..."
+                : activeNote.indexing_status === "indexed"
+                  ? "Re-index Note"
+                  : "Index Note"}
+            </button>
+          )}
           {activeNote && !isNewDraft && !confirmDelete && (
             <button
               type="button"
               className="btn-danger-outline"
-              disabled={isSaving || isDeleting}
+              disabled={busy}
               onClick={() => setConfirmDelete(true)}
             >
               Delete
@@ -231,7 +258,7 @@ export function NoteEditorPanel({
         viewMode={viewMode}
         onChangeViewMode={setViewMode}
         onInsert={handleInsertSnippet}
-        disabled={isSaving || isDeleting}
+        disabled={busy}
       />
 
       <div className={`editor-panes editor-panes-${viewMode}`}>
