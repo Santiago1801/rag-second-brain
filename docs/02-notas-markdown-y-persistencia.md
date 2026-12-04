@@ -1,0 +1,206 @@
+# 02 — Persistencia de Documentos, CRUD de Notas Markdown y Editor Guiado
+
+Este documento explica **qué se construyó**, **por qué se tomaron estas decisiones de diseño** y **cómo recrear y verificar paso a paso** la Fase 1 (Iteración 2): persistencia unificada de documentos en PostgreSQL, guardado en archivos `.md` locales con frontmatter YAML y editor Markdown guiado con vista previa en vivo.
+
+Para consultar el alcance general y la hoja de ruta por fases, revisa [docs/planeacion.md](planeacion.md). Para el setup inicial del monorepo, consulta [docs/01-setup-inicial.md](01-setup-inicial.md).
+
+---
+
+## 1. Qué se construyó
+
+Se implementó el flujo completo de creación, lectura, filtrado, edición y eliminación de notas Markdown con **doble persistencia coordinada** (archivos `.md` en `data/notes/` + registros estructurados en la tabla `documents` de PostgreSQL) y un **editor guiado en React** listo para usuarios que no memorizan sintaxis Markdown.
+
+### Capacidades agregadas
+
+| Capa | Componentes creados | Responsabilidad |
+|---|---|---|
+| **Backend — Dominio** | `domain/entities/note.py`, `domain/services/markdown_frontmatter.py`, `domain/ports/note_ports.py`, `domain/exceptions.py` | Entidad inmutable `Note`, validaciones puras, slug ASCII, normalización de etiquetas, hash SHA-256 (`content_hash`), códec YAML frontmatter sin dependencias externas, extractor de `[[wikilinks]]` y puertos segregados. |
+| **Backend — Aplicación** | `application/use_cases/notes.py` | Cinco casos de uso (`CreateNoteUseCase`, `ListNotesUseCase`, `GetNoteUseCase`, `UpdateNoteUseCase`, `DeleteNoteUseCase`) con compensación de archivos ante fallos en base de datos. |
+| **Backend — Infraestructura** | `infrastructure/db/models.py`, `session.py`, `postgres_note_repository.py`, `infrastructure/storage/local_note_storage.py`, migración `0002_create_documents_table.py` | Modelo SQLAlchemy 2.0 `DocumentModel`, repositorio PostgreSQL con `JSONB` para etiquetas, almacenamiento local seguro en `data/notes/` y migración Alembic versionada. |
+| **Backend — Presentación** | `presentation/schemas/notes.py`, `presentation/routers/notes.py`, `dependencies.py`, `main.py` | Endpoints REST `/api/v1/notes`, inyección de dependencias y traducción de `NoteNotFoundError` (HTTP `404`) e `InvalidNoteError` (HTTP `422`). |
+| **Frontend — Módulo Notes** | `shared/api/client.ts`, `shared/types/note.ts`, `notes/services/notesService.ts`, `notes/utils/markdownInsert.ts`, `notes/hooks/useNotes.ts`, `notes/components/*`, `notes/NotesWorkspace.tsx` | Interfaz de dos columnas con filtro por grupo, barra guiada de Markdown (encabezados, formato, listas, código, tablas, callouts, `[[wikilinks]]`), modos *Edit / Split / Preview* y vista previa segura en vivo. |
+
+---
+
+## 2. Por qué se diseñó así
+
+### Flujo de datos al crear una nota (`POST /api/v1/notes`)
+
+```text
+NoteEditorPanel (React)
+      │  POST /api/v1/notes
+      ▼
+notes.py (FastAPI Router + Pydantic DTO)
+      │
+      ▼
+CreateNoteUseCase (application/)
+      ├── 1. Note.create(...)               → valida título, genera slug, file_path y SHA-256
+      ├── 2. NoteFileStoragePort.write_note → escribe data/notes/<slug>-<id8>.md con frontmatter
+      └── 3. NoteRepositoryPort.save        → inserta metadatos y contenido en PostgreSQL
+              │
+              └─ Si falla PostgreSQL → delete_note(...) elimina el archivo .md recién creado
+```
+
+### Decisiones técnicas y alternativas descartadas
+
+| Decisión | Principio / Motivo | Alternativa descartada |
+|---|---|---|
+| **Doble persistencia: `.md` local + tabla `documents` en PostgreSQL** | Los archivos en `data/notes/*.md` son portables, legibles por cualquier editor (Obsidian, VS Code) y fáciles de respaldar. PostgreSQL aporta filtrado rápido por grupo/etiqueta, control de `content_hash`, estado de indexación y base común para importaciones (`.pdf`, `.docx`, `.txt`) y futuras tablas de chunks/grafo. | Guardar notas solo en base de datos (pierde portabilidad en Markdown) o solo en archivos sin tabla relacional (complica búsquedas, filtros y trazabilidad de indexación). |
+| **Puertos segregados `NoteRepositoryPort` y `NoteFileStoragePort`** | Principio de Segregación de Interfaces (ISP) e Inversión de Dependencias (DIP): separar persistencia SQL del sistema de archivos permite probar todos los casos de uso con fakes en memoria en milisegundos, sin levantar PostgreSQL ni tocar el disco real. | Un servicio monolítico `NoteManager` que mezcla SQLAlchemy y `Path.write_text()` en la misma clase. |
+| **Hash SHA-256 (`content_hash`) sobre título y contenido** | Permite indexación incremental en la siguiente iteración RAG: `with_updates()` recalcula el hash y solo cambia `indexing_status` de `indexed` a `pending` si cambió el texto indexable. Editar únicamente grupo o etiquetas evita reindexaciones costosas. | Reindexar la nota completa ante cualquier guardado, incluso cambios de etiquetas o sin cambios reales. |
+| **Compensación explícita ante fallos de DB** | Al crear o actualizar, si `repository.save()` falla tras escribir en disco, el caso de uso revierte el cambio en el sistema de archivos (borra el archivo nuevo o restaura el anterior), evitando archivos huérfanos en `data/notes/`. | Ignorar el error de sincronización y dejar archivos `.md` desalineados con PostgreSQL. |
+| **Protección contra *path traversal* en `LocalMarkdownNoteStorage`** | Toda ruta relativa se normaliza con `PurePosixPath`, rechaza `..`, rutas absolutas o fuera de `notes/`, y valida `candidate.is_relative_to(notes_dir)` tras `resolve()`. | Concatenar `data_dir / relative_path` directamente (vulnerable a rutas como `../../archivo`). |
+| **Códec YAML frontmatter y extractor `[[wikilinks]]` en Python puro (`stdlib`)** | Mantiene `domain/` 100 % libre de librerías externas (verificado por `test_architecture_boundaries.py`) y escapa de forma segura títulos con `:`, `#` o comillas usando sintaxis compatible con YAML 1.2. | Importar `PyYAML` dentro de `domain/`, rompiendo la pureza del núcleo. |
+| **`react-markdown` + `remark-gfm` en el frontend** | Renderiza Markdown directamente a elementos React seguros (sin `dangerouslySetInnerHTML`), mitigando XSS de raíz y habilitando tablas y listas de tareas (*GitHub Flavored Markdown*). | Convertir Markdown a HTML crudo e inyectarlo con `dangerouslySetInnerHTML`. |
+| **`Dockerfile` determinista con `uv.lock` y `uv sync --frozen --no-dev`** | Garantiza que el contenedor instale exactamente las mismas versiones resueltas localmente, evitando derivas inesperadas en despliegues. | Ejecutar `uv sync --no-dev` sin copiar `uv.lock`. |
+
+---
+
+## 3. Cómo recrearlo paso a paso desde cero
+
+Esta sección asume que completaste [docs/01-setup-inicial.md](01-setup-inicial.md).
+
+### Paso 1 — Instalar dependencias de vista previa Markdown en el frontend
+
+Desde la carpeta `frontend/`, instala `react-markdown` y `remark-gfm`:
+
+```powershell
+cd frontend
+npm install react-markdown remark-gfm
+```
+
+| Paquete | Para qué sirve |
+|---|---|
+| `react-markdown` | Convierte texto Markdown en un árbol seguro de componentes React sin inyectar HTML crudo. |
+| `remark-gfm` | Plugin que agrega soporte para *GitHub Flavored Markdown*: tablas, listas de verificación (`- [ ]`), tachado y enlaces automáticos. |
+
+### Paso 2 — Estructura de archivos agregados
+
+```text
+backend/
+├── Dockerfile                                        # Actualizado: copia uv.lock y usa --frozen
+├── alembic/
+│   ├── env.py                                        # Actualizado: target_metadata = Base.metadata
+│   └── versions/
+│       └── 0002_create_documents_table.py            # Migración tabla documents + índices
+├── src/rag_brain/
+│   ├── domain/
+│   │   ├── exceptions.py                             # + NoteNotFoundError, InvalidNoteError
+│   │   ├── entities/note.py                          # Entidad Note, enums y funciones puras
+│   │   ├── ports/note_ports.py                       # NoteRepositoryPort, NoteFileStoragePort
+│   │   └── services/markdown_frontmatter.py          # Frontmatter YAML + extract_wikilinks
+│   ├── application/use_cases/notes.py                # 5 casos de uso CRUD con compensación
+│   ├── infrastructure/
+│   │   ├── db/
+│   │   │   ├── models.py                             # Base + DocumentModel (JSONB en PostgreSQL)
+│   │   │   ├── session.py                            # Engine + sessionmaker
+│   │   │   └── postgres_note_repository.py           # Adaptador SQLAlchemy de NoteRepositoryPort
+│   │   └── storage/local_note_storage.py             # Adaptador filesystem en data/notes/
+│   └── presentation/
+│       ├── dependencies.py                           # Cableado DI de repositorios y casos de uso
+│       ├── main.py                                   # Router notes + handlers 404 / 422
+│       ├── routers/notes.py                          # Endpoints GET/POST/PUT/DELETE /api/v1/notes
+│       └── schemas/notes.py                          # DTOs Pydantic v2
+└── tests/unit/
+    ├── test_note_domain.py                           # Reglas puras, frontmatter y wikilinks
+    ├── test_note_use_cases.py                        # Casos de uso y rollback con fakes
+    ├── test_local_note_storage.py                    # Disco real (tmp_path) + path traversal
+    └── test_notes_api.py                             # Contrato de router, OpenAPI y errores
+
+frontend/src/
+├── App.tsx                                           # Activa NotesWorkspace como vista inicial
+├── styles.css                                        # Estilos del workspace de notas y editor
+├── shared/
+│   ├── api/client.ts                                 # GET, POST, PUT, DELETE + soporte 204
+│   └── types/note.ts                                 # Contratos estrictos de Note
+└── notes/
+    ├── NotesWorkspace.tsx                            # Contenedor conectado a useNotes
+    ├── hooks/useNotes.ts                             # Estado de lista, filtro, borrador y CRUD
+    ├── services/notesService.ts                      # Cliente tipado hacia /api/v1/notes
+    ├── utils/markdownInsert.ts                       # Inserción pura de snippets en el cursor
+    └── components/
+        ├── NoteListSidebar.tsx                       # Filtros por grupo, botón nueva nota y lista
+        ├── MarkdownToolbar.tsx                       # Barra guiada + selector Edit/Split/Preview
+        ├── MarkdownPreview.tsx                       # Vista previa react-markdown + remark-gfm
+        └── NoteEditorPanel.tsx                       # Metadatos, editor, vista previa y acciones
+```
+
+### Paso 3 — Aplicar la migración de base de datos
+
+La migración `0002_create_documents_table.py` encadena sobre `0001_enable_pgvector` y crea la tabla `documents` con índices sobre `group_name`, `source_type`, `updated_at` y `content_hash`.
+
+Si ejecutas con **Docker Compose**:
+
+```powershell
+# 1. Reconstruir e iniciar los contenedores en segundo plano
+docker compose up --build -d
+
+# 2. Aplicar migraciones pendientes en PostgreSQL
+docker compose exec backend uv run --no-dev python -m alembic upgrade head
+```
+
+Si ejecutas el **backend en local** contra PostgreSQL corriendo en `localhost:5432`:
+
+```powershell
+cd backend
+uv run python -m alembic upgrade head
+```
+
+---
+
+## 4. Cómo verificar que funciona
+
+### 4.1 Pruebas unitarias y linter del backend (sin PostgreSQL ni LM Studio)
+
+```powershell
+cd backend
+uv run python -m pytest -v
+uv run ruff check .
+```
+
+Resultado esperado:
+- Todas las pruebas unitarias pasan (incluyendo `test_architecture_boundaries.py`, reglas de dominio, casos de uso con compensación y protección contra *path traversal*).
+- `ruff check .` finaliza con `All checks passed!`.
+
+### 4.2 Verificación de tipos y compilación del frontend
+
+```powershell
+cd frontend
+npx tsc --noEmit
+npm run build
+```
+
+Resultado esperado: cero errores de TypeScript en modo estricto y generación limpia en `frontend/dist/`.
+
+### 4.3 Prueba end-to-end del CRUD y archivo `.md` generado
+
+Con Docker Compose levantado y las migraciones aplicadas:
+
+1. Abre `http://localhost:5173`. La sección **Notes** aparece activa por defecto.
+2. Completa **Title** (ej. `Arquitectura Hexagonal`), **Group** (`Backend`), **Tags** (`fastapi, solid`) y usa la barra guiada para insertar encabezados, una tabla, una lista de tareas y un enlace `[[PostgreSQL]]`.
+3. Haz clic en **Create Note** (o presiona `Ctrl+S`).
+4. Verifica que aparece el aviso `Saved to data/notes/arquitectura-hexagonal-<id>.md` y comprueba el archivo real en tu disco:
+
+```powershell
+Get-ChildItem data\notes\*.md
+Get-Content (Get-ChildItem data\notes\*.md | Select-Object -First 1)
+```
+
+Deberías ver el frontmatter YAML (`id`, `title`, `group`, `tags`, `created_at`, `updated_at`) seguido exactamente por tu contenido Markdown.
+
+5. También puedes probar el CRUD directamente vía PowerShell contra la API:
+
+```powershell
+# Crear una nota
+$created = Invoke-RestMethod -Method Post -Uri "http://localhost:8000/api/v1/notes" `
+  -ContentType "application/json" `
+  -Body '{"title":"Nota de prueba","group_name":"Estudio","tags":["rag","postgres"],"content":"# Hola\n\nVer [[Embeddings]]."}'
+
+$created
+
+# Listar notas filtradas por grupo
+Invoke-RestMethod -Uri "http://localhost:8000/api/v1/notes?group=Estudio"
+
+# Eliminar la nota creada
+Invoke-RestMethod -Method Delete -Uri "http://localhost:8000/api/v1/notes/$($created.id)"
+```

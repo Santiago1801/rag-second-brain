@@ -18,24 +18,83 @@ export function getApiBaseUrl(): string {
   return DEFAULT_API_BASE_URL;
 }
 
-export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+function buildUrl(path: string): string {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-  const url = `${getApiBaseUrl()}${normalizedPath}`;
+  return `${getApiBaseUrl()}${normalizedPath}`;
+}
 
-  const response = await fetch(url, {
-    method: "GET",
-    headers: {
-      Accept: "application/json",
-    },
-    signal,
+async function extractErrorMessage(response: Response, path: string): Promise<string> {
+  try {
+    const data = (await response.json()) as { detail?: unknown };
+    if (typeof data.detail === "string" && data.detail.trim().length > 0) {
+      return data.detail;
+    }
+    if (Array.isArray(data.detail) && data.detail.length > 0) {
+      const first = data.detail[0] as { msg?: unknown };
+      if (typeof first.msg === "string") {
+        return first.msg;
+      }
+    }
+  } catch {
+    // Fall back to generic status message when response body is not JSON.
+  }
+  return `Request to ${path} failed with status ${response.status}.`;
+}
+
+async function requestJson<T>(
+  method: "GET" | "POST" | "PUT" | "DELETE",
+  path: string,
+  options?: { body?: unknown; signal?: AbortSignal },
+): Promise<T> {
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+  };
+  let serializedBody: string | undefined;
+
+  if (options?.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    serializedBody = JSON.stringify(options.body);
+  }
+
+  const response = await fetch(buildUrl(path), {
+    method,
+    headers,
+    body: serializedBody,
+    signal: options?.signal,
   });
 
   if (!response.ok) {
-    throw new ApiError(
-      `Request to ${normalizedPath} failed with status ${response.status}.`,
-      response.status,
-    );
+    const message = await extractErrorMessage(response, path);
+    throw new ApiError(message, response.status);
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
   }
 
   return (await response.json()) as T;
+}
+
+export function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+  return requestJson<T>("GET", path, { signal });
+}
+
+export function postJson<TResponse, TBody = unknown>(
+  path: string,
+  body: TBody,
+  signal?: AbortSignal,
+): Promise<TResponse> {
+  return requestJson<TResponse>("POST", path, { body, signal });
+}
+
+export function putJson<TResponse, TBody = unknown>(
+  path: string,
+  body: TBody,
+  signal?: AbortSignal,
+): Promise<TResponse> {
+  return requestJson<TResponse>("PUT", path, { body, signal });
+}
+
+export function deleteRequest(path: string, signal?: AbortSignal): Promise<void> {
+  return requestJson<void>("DELETE", path, { signal });
 }

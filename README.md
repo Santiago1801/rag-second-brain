@@ -23,8 +23,8 @@ Servicios disponibles tras el arranque:
 
 | Servicio | URL | Propósito |
 |---|---|---|
-| **Frontend (React + Vite)** | `http://localhost:5173` | Interfaz web y panel de estado del sistema |
-| **Backend API (FastAPI)** | `http://localhost:8000` | Endpoints REST (`/api/v1/health`, `/api/v1/health/ai`) |
+| **Frontend (React + Vite)** | `http://localhost:5173` | Interfaz web (editor Markdown guiado y panel de estado) |
+| **Backend API (FastAPI)** | `http://localhost:8000` | Endpoints REST (`/api/v1/health`, `/api/v1/notes`) |
 | **Documentación OpenAPI** | `http://localhost:8000/docs` | Explorador interactivo Swagger |
 | **PostgreSQL 16 + pgvector** | `localhost:5432` | Base relacional, full-text (`tsvector`) y vectorial |
 
@@ -56,4 +56,5 @@ npm run build
 |---|---|
 | [docs/planeacion.md](docs/planeacion.md) | Alcance, arquitectura, decisiones de stack y hoja de ruta por fases. |
 | [docs/01-setup-inicial.md](docs/01-setup-inicial.md) | Guía paso a paso reproducible desde cero para crear, configurar y verificar el monorepo. |
+| [docs/02-notas-markdown-y-persistencia.md](docs/02-notas-markdown-y-persistencia.md) | Persistencia de documentos (`documents`), CRUD de notas `.md` con frontmatter y editor Markdown guiado. |
 | [AGENTS.md](AGENTS.md) | Reglas de Arquitectura Hexagonal, principios SOLID y contrato de desarrollo. |

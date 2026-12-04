@@ -10,11 +10,14 @@ from rag_brain.domain.exceptions import (
     ConfigurationError,
     DomainError,
     EmbeddingDimensionMismatchError,
+    InvalidNoteError,
+    NoteNotFoundError,
     ProviderConnectionError,
 )
 from rag_brain.infrastructure.config.settings import Settings
 from rag_brain.presentation.dependencies import get_settings
 from rag_brain.presentation.routers.health import router as health_router
+from rag_brain.presentation.routers.notes import router as notes_router
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -56,6 +59,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> JSONResponse:
         return JSONResponse(status_code=422, content={"detail": str(exc)})
 
+    @app.exception_handler(NoteNotFoundError)
+    async def handle_note_not_found_error(
+        _request: Request,
+        exc: NoteNotFoundError,
+    ) -> JSONResponse:
+        return JSONResponse(status_code=404, content={"detail": str(exc)})
+
+    @app.exception_handler(InvalidNoteError)
+    async def handle_invalid_note_error(
+        _request: Request,
+        exc: InvalidNoteError,
+    ) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"detail": str(exc)})
+
     @app.exception_handler(DomainError)
     async def handle_domain_error(
         _request: Request,
@@ -64,6 +81,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse(status_code=400, content={"detail": str(exc)})
 
     app.include_router(health_router)
+    app.include_router(notes_router)
     return app
 
 

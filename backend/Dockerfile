@@ -8,11 +8,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     UV_COMPILE_BYTECODE=1
 
-COPY pyproject.toml alembic.ini ./
+COPY pyproject.toml uv.lock alembic.ini ./
 COPY alembic ./alembic
 COPY src ./src
 
-RUN uv sync --no-dev
+RUN uv sync --frozen --no-dev
 
 EXPOSE 8000
 

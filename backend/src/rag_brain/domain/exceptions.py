@@ -29,3 +29,15 @@ class EmbeddingDimensionMismatchError(DomainError):
         super().__init__(
             f"Embedding model '{model}' returned {actual} dimensions, expected {expected}."
         )
+
+
+class NoteNotFoundError(DomainError):
+    """Raised when a requested note does not exist."""
+
+    def __init__(self, note_id: str) -> None:
+        self.note_id = note_id
+        super().__init__(f"Note '{note_id}' was not found.")
+
+
+class InvalidNoteError(DomainError):
+    """Raised when note attributes or storage paths violate domain invariants."""

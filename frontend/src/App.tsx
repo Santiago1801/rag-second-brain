@@ -3,7 +3,7 @@ import { useState } from "react";
 import { ChatPlaceholder } from "./chat/ChatPlaceholder";
 import { GraphPlaceholder } from "./graph/GraphPlaceholder";
 import { LearningPlaceholder } from "./learning/LearningPlaceholder";
-import { NotesPlaceholder } from "./notes/NotesPlaceholder";
+import { NotesWorkspace } from "./notes/NotesWorkspace";
 import { SystemStatusPanel } from "./settings/components/SystemStatusPanel";
 import { useSystemStatus } from "./settings/hooks/useSystemStatus";
 import { getApiBaseUrl } from "./shared/api/client";
@@ -19,7 +19,7 @@ const NAV_ITEMS: ReadonlyArray<{ id: ModuleKey; label: string }> = [
 ];
 
 export function App() {
-  const [activeModule, setActiveModule] = useState<ModuleKey>("settings");
+  const [activeModule, setActiveModule] = useState<ModuleKey>("notes");
   const status = useSystemStatus();
   const apiBaseUrl = getApiBaseUrl();
 
@@ -45,8 +45,8 @@ export function App() {
         </nav>
       </aside>
 
-      <main className="content">
-        {activeModule === "notes" && <NotesPlaceholder />}
+      <main className={`content ${activeModule === "notes" ? "content-wide" : ""}`}>
+        {activeModule === "notes" && <NotesWorkspace />}
         {activeModule === "chat" && <ChatPlaceholder />}
         {activeModule === "graph" && <GraphPlaceholder />}
         {activeModule === "learning" && <LearningPlaceholder />}

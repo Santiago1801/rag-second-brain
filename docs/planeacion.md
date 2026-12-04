@@ -109,9 +109,9 @@ data/
 ## 5. Hoja de Ruta por Fases
 
 ### Fase 1 — MVP: Segundo Cerebro + RAG Base
-- [ ] Estructura del monorepo (`frontend/`, `backend/`, `docker-compose.yml` con PostgreSQL + `pgvector`, `data/` en `.gitignore`, `.env.example`).
-- [ ] Adaptador OpenAI-compatible funcionando con **LM Studio** (y configurable para OpenAI / NVIDIA NIM).
-- [ ] Editor Markdown con barra guiada, guardado en `data/notes/*.md` y gestión de grupos/etiquetas.
+- [x] Estructura del monorepo (`frontend/`, `backend/`, `docker-compose.yml` con PostgreSQL + `pgvector`, `data/` en `.gitignore`, `.env.example`).
+- [x] Adaptador OpenAI-compatible funcionando con **LM Studio** (y configurable para OpenAI / NVIDIA NIM).
+- [x] Editor Markdown con barra guiada, guardado en `data/notes/*.md` y gestión de grupos/etiquetas.
 - [ ] Importación inicial de `.md`, `.txt` y `.pdf` + pipeline de chunking e indexación incremental.
 - [ ] Chat RAG global y filtrado con citas verificables a las notas fuente.
 
