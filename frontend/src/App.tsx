@@ -1,0 +1,67 @@
+import { useState } from "react";
+
+import { ChatPlaceholder } from "./chat/ChatPlaceholder";
+import { GraphPlaceholder } from "./graph/GraphPlaceholder";
+import { LearningPlaceholder } from "./learning/LearningPlaceholder";
+import { NotesPlaceholder } from "./notes/NotesPlaceholder";
+import { SystemStatusPanel } from "./settings/components/SystemStatusPanel";
+import { useSystemStatus } from "./settings/hooks/useSystemStatus";
+import { getApiBaseUrl } from "./shared/api/client";
+
+type ModuleKey = "notes" | "chat" | "graph" | "learning" | "settings";
+
+const NAV_ITEMS: ReadonlyArray<{ id: ModuleKey; label: string }> = [
+  { id: "notes", label: "Notes" },
+  { id: "chat", label: "RAG Chat" },
+  { id: "graph", label: "Knowledge Graph" },
+  { id: "learning", label: "Learning Mode" },
+  { id: "settings", label: "Settings & Status" },
+];
+
+export function App() {
+  const [activeModule, setActiveModule] = useState<ModuleKey>("settings");
+  const status = useSystemStatus();
+  const apiBaseUrl = getApiBaseUrl();
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar" aria-label="Workspace navigation">
+        <div className="brand">
+          <span className="brand-title">Second Brain</span>
+          <span className="brand-subtitle">Local RAG &amp; Learning</span>
+        </div>
+
+        <nav className="nav-list">
+          {NAV_ITEMS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`nav-item ${activeModule === item.id ? "nav-item-active" : ""}`}
+              onClick={() => setActiveModule(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+      </aside>
+
+      <main className="content">
+        {activeModule === "notes" && <NotesPlaceholder />}
+        {activeModule === "chat" && <ChatPlaceholder />}
+        {activeModule === "graph" && <GraphPlaceholder />}
+        {activeModule === "learning" && <LearningPlaceholder />}
+        {activeModule === "settings" && (
+          <SystemStatusPanel
+            apiBaseUrl={apiBaseUrl}
+            systemHealth={status.systemHealth}
+            aiHealth={status.aiHealth}
+            isLoading={status.isLoading}
+            error={status.error}
+            lastCheckedAt={status.lastCheckedAt}
+            onRefresh={status.refresh}
+          />
+        )}
+      </main>
+    </div>
+  );
+}
