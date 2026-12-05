@@ -7,10 +7,22 @@ import { useLearning } from "./hooks/useLearning";
 
 interface LearningWorkspaceProps {
   onOpenDocument: (documentId: string) => void;
+  preselectedDocumentIds?: ReadonlyArray<string>;
+  preselectionNonce?: number;
+  onPreselectionConsumed?: () => void;
 }
 
-export function LearningWorkspace({ onOpenDocument }: LearningWorkspaceProps) {
-  const state = useLearning();
+export function LearningWorkspace({
+  onOpenDocument,
+  preselectedDocumentIds,
+  preselectionNonce,
+  onPreselectionConsumed,
+}: LearningWorkspaceProps) {
+  const state = useLearning({
+    preselectedDocumentIds,
+    preselectionNonce,
+    onPreselectionConsumed,
+  });
 
   const defaultDeckTitle =
     state.scopeMode === "group" && state.selectedGroup

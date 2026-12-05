@@ -23,8 +23,8 @@ Servicios disponibles tras el arranque:
 
 | Servicio | URL | Propósito |
 |---|---|---|
-| **Frontend (React + Vite)** | `http://localhost:5173` | Interfaz web (editor Markdown guiado, importación de archivos, chat RAG con citas, modo aprendizaje activo SM-2 y panel de estado) |
-| **Backend API (FastAPI)** | `http://localhost:8000` | Endpoints REST (`/api/v1/health`, `/api/v1/notes`, `/api/v1/documents`, `/api/v1/chat`, `/api/v1/learning`) |
+| **Frontend (React + Vite)** | `http://localhost:5173` | Interfaz web (editor Markdown guiado, importación de archivos, chat RAG con citas, grafo híbrido de conocimiento, modo aprendizaje activo SM-2 y panel de estado) |
+| **Backend API (FastAPI)** | `http://localhost:8000` | Endpoints REST (`/api/v1/health`, `/api/v1/notes`, `/api/v1/documents`, `/api/v1/chat`, `/api/v1/learning`, `/api/v1/graph`) |
 | **Documentación OpenAPI** | `http://localhost:8000/docs` | Explorador interactivo Swagger |
 | **PostgreSQL 16 + pgvector** | `localhost:5432` | Base relacional, full-text (`tsvector`) y vectorial |
 
@@ -59,4 +59,5 @@ npm run build
 | [docs/02-notas-markdown-y-persistencia.md](docs/02-notas-markdown-y-persistencia.md) | Persistencia de documentos (`documents`), CRUD de notas `.md` con frontmatter y editor Markdown guiado. |
 | [docs/03-pipeline-rag-y-chat.md](docs/03-pipeline-rag-y-chat.md) | Ingesta `.md`/`.txt`/`.pdf`, chunking Markdown, búsqueda híbrida `pgvector` + `tsvector` (RRF) y chat RAG con citas. |
 | [docs/04-modo-aprendizaje-y-sm2.md](docs/04-modo-aprendizaje-y-sm2.md) | Modo aprendizaje activo: cuestionarios validados (JSON + Pydantic), flashcards editables, mazos y repaso espaciado **SM-2**. |
+| [docs/05-grafo-hibrido-red-neuronal.md](docs/05-grafo-hibrido-red-neuronal.md) | Grafo híbrido de conocimiento ("Vista Red Neuronal"): centroides L2, caché semántica en PostgreSQL, Canvas `react-force-graph-2d` y estudio por clústeres. |
 | [AGENTS.md](AGENTS.md) | Reglas de Arquitectura Hexagonal, principios SOLID y contrato de desarrollo. |

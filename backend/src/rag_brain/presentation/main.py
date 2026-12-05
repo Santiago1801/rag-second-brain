@@ -27,6 +27,7 @@ from rag_brain.infrastructure.config.settings import Settings
 from rag_brain.presentation.dependencies import get_settings
 from rag_brain.presentation.routers.chat import router as chat_router
 from rag_brain.presentation.routers.documents import router as documents_router
+from rag_brain.presentation.routers.graph import router as graph_router
 from rag_brain.presentation.routers.health import router as health_router
 from rag_brain.presentation.routers.learning import router as learning_router
 from rag_brain.presentation.routers.notes import router as notes_router
@@ -160,6 +161,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(documents_router)
     app.include_router(chat_router)
     app.include_router(learning_router)
+    app.include_router(graph_router)
     return app
 
 

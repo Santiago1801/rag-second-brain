@@ -49,7 +49,17 @@ function getErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-export function useLearning() {
+export interface UseLearningOptions {
+  preselectedDocumentIds?: ReadonlyArray<string>;
+  preselectionNonce?: number;
+  onPreselectionConsumed?: () => void;
+}
+
+export function useLearning(options?: UseLearningOptions) {
+  const preselectedDocumentIds = options?.preselectedDocumentIds;
+  const preselectionNonce = options?.preselectionNonce ?? 0;
+  const onPreselectionConsumed = options?.onPreselectionConsumed;
+
   const [viewMode, setViewMode] = useState<LearningViewMode>("hub");
 
   // Knowledge base scope sources
@@ -130,6 +140,21 @@ export function useLearning() {
     void loadWorkspaceData(controller.signal);
     return () => controller.abort();
   }, [loadWorkspaceData]);
+
+  useEffect(() => {
+    if (!preselectedDocumentIds || preselectedDocumentIds.length === 0) {
+      return;
+    }
+    const uniqueIds = Array.from(new Set(preselectedDocumentIds));
+    setScopeMode("documents");
+    setSelectedDocumentIds(uniqueIds);
+    setViewMode("hub");
+    setError(null);
+    setNotice(
+      `Selected ${uniqueIds.length} document${uniqueIds.length === 1 ? "" : "s"} from the Knowledge Graph. Ready to generate a quiz or flashcard deck.`,
+    );
+    onPreselectionConsumed?.();
+  }, [preselectedDocumentIds, preselectionNonce, onPreselectionConsumed]);
 
   const refreshDecks = useCallback(async () => {
     try {

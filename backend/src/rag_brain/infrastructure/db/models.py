@@ -252,3 +252,33 @@ class QuizAttemptModel(Base):
     document_title: Mapped[str | None] = mapped_column(String(255), nullable=True)
     source_excerpt: Mapped[str | None] = mapped_column(Text, nullable=True)
     answered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class GraphSemanticEdgeModel(Base):
+    """Precomputed semantic similarity edges cached between indexed documents."""
+
+    __tablename__ = "graph_semantic_edges"
+    __table_args__ = (
+        UniqueConstraint(
+            "source_document_id",
+            "target_document_id",
+            name="uq_graph_semantic_edges_pair",
+        ),
+        Index("ix_graph_semantic_edges_similarity", "similarity"),
+        Index("ix_graph_semantic_edges_source_document_id", "source_document_id"),
+        Index("ix_graph_semantic_edges_target_document_id", "target_document_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    source_document_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("documents.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    target_document_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("documents.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    similarity: Mapped[float] = mapped_column(Float, nullable=False)
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

@@ -17,6 +17,10 @@ from rag_brain.application.use_cases.chat import (
 )
 from rag_brain.application.use_cases.check_ai_provider import CheckAIProviderUseCase
 from rag_brain.application.use_cases.check_system_health import CheckSystemHealthUseCase
+from rag_brain.application.use_cases.graph import (
+    GetKnowledgeGraphUseCase,
+    RebuildSemanticGraphCacheUseCase,
+)
 from rag_brain.application.use_cases.ingestion import (
     ImportDocumentUseCase,
     IndexDocumentUseCase,
@@ -55,6 +59,7 @@ from rag_brain.infrastructure.ai.structured_learning_adapter import (
 from rag_brain.infrastructure.config.settings import Settings
 from rag_brain.infrastructure.db.postgres_chat_repository import PostgresChatRepository
 from rag_brain.infrastructure.db.postgres_chunk_repository import PostgresChunkRepository
+from rag_brain.infrastructure.db.postgres_graph_repository import PostgresGraphRepository
 from rag_brain.infrastructure.db.postgres_health import PostgresHealthAdapter
 from rag_brain.infrastructure.db.postgres_learning_repository import (
     PostgresFlashcardRepository,
@@ -112,6 +117,11 @@ def _get_flashcard_repository(database_url: str) -> PostgresFlashcardRepository:
 @lru_cache(maxsize=1)
 def _get_quiz_repository(database_url: str) -> PostgresQuizRepository:
     return PostgresQuizRepository(session_factory=_get_session_factory(database_url))
+
+
+@lru_cache(maxsize=1)
+def _get_graph_repository(database_url: str) -> PostgresGraphRepository:
+    return PostgresGraphRepository(session_factory=_get_session_factory(database_url))
 
 
 @lru_cache(maxsize=1)
@@ -443,4 +453,27 @@ def get_review_flashcard_use_case(
     """Assemble ReviewFlashcardUseCase with PostgreSQL flashcard repository."""
     return ReviewFlashcardUseCase(
         flashcard_repository=_get_flashcard_repository(settings.database_url),
+    )
+
+
+def get_knowledge_graph_use_case(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> GetKnowledgeGraphUseCase:
+    """Assemble GetKnowledgeGraphUseCase with note and PostgreSQL graph repositories."""
+    graph_repo = _get_graph_repository(settings.database_url)
+    return GetKnowledgeGraphUseCase(
+        note_repository=_get_note_repository(settings.database_url),
+        vector_read_port=graph_repo,
+        semantic_cache_port=graph_repo,
+    )
+
+
+def get_rebuild_semantic_graph_cache_use_case(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> RebuildSemanticGraphCacheUseCase:
+    """Assemble RebuildSemanticGraphCacheUseCase with PostgreSQL graph repository."""
+    graph_repo = _get_graph_repository(settings.database_url)
+    return RebuildSemanticGraphCacheUseCase(
+        vector_read_port=graph_repo,
+        semantic_cache_port=graph_repo,
     )

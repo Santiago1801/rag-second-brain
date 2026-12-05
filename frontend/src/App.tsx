@@ -1,12 +1,15 @@
-import { useCallback, useState } from "react";
+import { Suspense, lazy, useCallback, useState } from "react";
 
 import { ChatWorkspace } from "./chat/ChatWorkspace";
-import { GraphPlaceholder } from "./graph/GraphPlaceholder";
 import { LearningWorkspace } from "./learning/LearningWorkspace";
 import { NotesWorkspace } from "./notes/NotesWorkspace";
 import { SystemStatusPanel } from "./settings/components/SystemStatusPanel";
 import { useSystemStatus } from "./settings/hooks/useSystemStatus";
 import { getApiBaseUrl } from "./shared/api/client";
+
+const GraphWorkspace = lazy(() =>
+  import("./graph/GraphWorkspace").then((m) => ({ default: m.GraphWorkspace })),
+);
 
 type ModuleKey = "notes" | "chat" | "graph" | "learning" | "settings";
 
@@ -21,6 +24,8 @@ const NAV_ITEMS: ReadonlyArray<{ id: ModuleKey; label: string }> = [
 export function App() {
   const [activeModule, setActiveModule] = useState<ModuleKey>("notes");
   const [targetNoteId, setTargetNoteId] = useState<string | null>(null);
+  const [studyPreselectedDocIds, setStudyPreselectedDocIds] = useState<string[]>([]);
+  const [studyPreselectionNonce, setStudyPreselectionNonce] = useState<number>(0);
   const status = useSystemStatus();
   const apiBaseUrl = getApiBaseUrl();
 
@@ -29,11 +34,25 @@ export function App() {
     setActiveModule("notes");
   }, []);
 
+  const handleStartStudyFromGraph = useCallback((documentIds: string[]) => {
+    if (documentIds.length === 0) {
+      return;
+    }
+    setStudyPreselectedDocIds(documentIds);
+    setStudyPreselectionNonce((prev) => prev + 1);
+    setActiveModule("learning");
+  }, []);
+
   const handleExternalNoteConsumed = useCallback(() => {
     setTargetNoteId(null);
   }, []);
 
-  const isWideModule = activeModule === "notes" || activeModule === "chat";
+  const handlePreselectionConsumed = useCallback(() => {
+    setStudyPreselectedDocIds([]);
+  }, []);
+
+  const isWideModule =
+    activeModule === "notes" || activeModule === "chat" || activeModule === "graph";
 
   return (
     <div className="app-shell">
@@ -65,9 +84,27 @@ export function App() {
           />
         )}
         {activeModule === "chat" && <ChatWorkspace onOpenDocument={handleOpenDocument} />}
-        {activeModule === "graph" && <GraphPlaceholder />}
+        {activeModule === "graph" && (
+          <Suspense
+            fallback={
+              <div className="panel" role="status">
+                <p className="muted">Loading Knowledge Graph...</p>
+              </div>
+            }
+          >
+            <GraphWorkspace
+              onOpenDocument={handleOpenDocument}
+              onStartStudyFromGraph={handleStartStudyFromGraph}
+            />
+          </Suspense>
+        )}
         {activeModule === "learning" && (
-          <LearningWorkspace onOpenDocument={handleOpenDocument} />
+          <LearningWorkspace
+            onOpenDocument={handleOpenDocument}
+            preselectedDocumentIds={studyPreselectedDocIds}
+            preselectionNonce={studyPreselectionNonce}
+            onPreselectionConsumed={handlePreselectionConsumed}
+          />
         )}
         {activeModule === "settings" && (
           <SystemStatusPanel

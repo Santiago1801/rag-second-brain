@@ -122,10 +122,10 @@ data/
 - [x] Persistencia de mazos, historial de errores y programación de repasos con algoritmo **SM-2**.
 
 ### Fase 3 — Vista Red Neuronal (Grafo Híbrido)
-- [ ] Parser de enlaces internos `[[nota]]` y gestión de categorías/etiquetas.
-- [ ] Cálculo y caché de similitud semántica entre documentos con umbral configurable.
-- [ ] Visualización interactiva del grafo con `react-force-graph-2d`, agrupación visual, filtros y diferenciación entre enlaces explícitos y semánticos.
-- [ ] Acceso rápido desde el grafo para abrir notas o crear sesiones de estudio a partir de un clúster.
+- [x] Parser de enlaces internos `[[nota]]` y gestión de categorías/etiquetas.
+- [x] Cálculo y caché de similitud semántica entre documentos con umbral configurable.
+- [x] Visualización interactiva del grafo con `react-force-graph-2d`, agrupación visual, filtros y diferenciación entre enlaces explícitos y semánticos.
+- [x] Acceso rápido desde el grafo para abrir notas o crear sesiones de estudio a partir de un clúster.
 
 ### Fase 4 — Respaldos, Formatos Adicionales y Publicación Open Source
 - [ ] Soporte de importación para `.docx`.
