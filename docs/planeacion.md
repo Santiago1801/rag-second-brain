@@ -116,10 +116,10 @@ data/
 - [x] Chat RAG global y filtrado con citas verificables a las notas fuente.
 
 ### Fase 2 — Modo Aprendizaje (Cuestionarios + Repaso Espaciado)
-- [ ] Selector de documentos/grupos para sesiones de estudio.
-- [ ] Generación estructurada (JSON + validación Pydantic) de cuestionarios y flashcards.
-- [ ] Interfaz de práctica sin distracciones con retroalimentación inmediata y referencia a la fuente.
-- [ ] Persistencia de mazos, historial de errores y programación de repasos con algoritmo **SM-2**.
+- [x] Selector de documentos/grupos para sesiones de estudio.
+- [x] Generación estructurada (JSON + validación Pydantic) de cuestionarios y flashcards.
+- [x] Interfaz de práctica sin distracciones con retroalimentación inmediata y referencia a la fuente.
+- [x] Persistencia de mazos, historial de errores y programación de repasos con algoritmo **SM-2**.
 
 ### Fase 3 — Vista Red Neuronal (Grafo Híbrido)
 - [ ] Parser de enlaces internos `[[nota]]` y gestión de categorías/etiquetas.

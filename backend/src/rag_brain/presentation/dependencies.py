@@ -22,6 +22,22 @@ from rag_brain.application.use_cases.ingestion import (
     IndexDocumentUseCase,
     ReindexAllDocumentsUseCase,
 )
+from rag_brain.application.use_cases.learning import (
+    AddFlashcardsToDeckUseCase,
+    CreateDeckUseCase,
+    DeleteDeckUseCase,
+    DeleteFlashcardUseCase,
+    GenerateFlashcardDraftsUseCase,
+    GenerateQuizUseCase,
+    GetDeckDetailUseCase,
+    GetDueFlashcardsUseCase,
+    GetQuizSessionUseCase,
+    ListDecksUseCase,
+    ListQuizSessionsUseCase,
+    ReviewFlashcardUseCase,
+    SubmitQuizAnswerUseCase,
+    UpdateFlashcardUseCase,
+)
 from rag_brain.application.use_cases.notes import (
     CreateNoteUseCase,
     DeleteNoteUseCase,
@@ -33,10 +49,18 @@ from rag_brain.infrastructure.ai.openai_compatible_adapter import (
     OpenAICompatibleChatAdapter,
     OpenAICompatibleEmbeddingAdapter,
 )
+from rag_brain.infrastructure.ai.structured_learning_adapter import (
+    StructuredLearningGeneratorAdapter,
+)
 from rag_brain.infrastructure.config.settings import Settings
 from rag_brain.infrastructure.db.postgres_chat_repository import PostgresChatRepository
 from rag_brain.infrastructure.db.postgres_chunk_repository import PostgresChunkRepository
 from rag_brain.infrastructure.db.postgres_health import PostgresHealthAdapter
+from rag_brain.infrastructure.db.postgres_learning_repository import (
+    PostgresFlashcardRepository,
+    PostgresQuizRepository,
+    PostgresStudyDeckRepository,
+)
 from rag_brain.infrastructure.db.postgres_note_repository import PostgresNoteRepository
 from rag_brain.infrastructure.db.session import create_session_factory
 from rag_brain.infrastructure.parsers.document_parsers import DocumentParserRegistry
@@ -73,6 +97,21 @@ def _get_chunk_repository(database_url: str) -> PostgresChunkRepository:
 @lru_cache(maxsize=1)
 def _get_chat_repository(database_url: str) -> PostgresChatRepository:
     return PostgresChatRepository(session_factory=_get_session_factory(database_url))
+
+
+@lru_cache(maxsize=1)
+def _get_study_deck_repository(database_url: str) -> PostgresStudyDeckRepository:
+    return PostgresStudyDeckRepository(session_factory=_get_session_factory(database_url))
+
+
+@lru_cache(maxsize=1)
+def _get_flashcard_repository(database_url: str) -> PostgresFlashcardRepository:
+    return PostgresFlashcardRepository(session_factory=_get_session_factory(database_url))
+
+
+@lru_cache(maxsize=1)
+def _get_quiz_repository(database_url: str) -> PostgresQuizRepository:
+    return PostgresQuizRepository(session_factory=_get_session_factory(database_url))
 
 
 @lru_cache(maxsize=1)
@@ -260,4 +299,148 @@ def get_delete_conversation_use_case(
     """Assemble DeleteConversationUseCase with PostgreSQL chat repository."""
     return DeleteConversationUseCase(
         chat_repository=_get_chat_repository(settings.database_url),
+    )
+
+
+def _build_structured_learning_generator(
+    settings: Settings,
+) -> StructuredLearningGeneratorAdapter:
+    chat_adapter = OpenAICompatibleChatAdapter(
+        config=settings.to_chat_config(),
+        timeout_seconds=120.0,
+    )
+    return StructuredLearningGeneratorAdapter(chat_model=chat_adapter, max_repair_retries=2)
+
+
+def get_generate_quiz_use_case(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> GenerateQuizUseCase:
+    """Assemble GenerateQuizUseCase with note/quiz repos and structured JSON generator."""
+    return GenerateQuizUseCase(
+        note_repository=_get_note_repository(settings.database_url),
+        quiz_repository=_get_quiz_repository(settings.database_url),
+        generator=_build_structured_learning_generator(settings),
+    )
+
+
+def get_list_quiz_sessions_use_case(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ListQuizSessionsUseCase:
+    """Assemble ListQuizSessionsUseCase with PostgreSQL quiz repository."""
+    return ListQuizSessionsUseCase(
+        quiz_repository=_get_quiz_repository(settings.database_url),
+    )
+
+
+def get_get_quiz_session_use_case(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> GetQuizSessionUseCase:
+    """Assemble GetQuizSessionUseCase with PostgreSQL quiz repository."""
+    return GetQuizSessionUseCase(
+        quiz_repository=_get_quiz_repository(settings.database_url),
+    )
+
+
+def get_submit_quiz_answer_use_case(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> SubmitQuizAnswerUseCase:
+    """Assemble SubmitQuizAnswerUseCase with PostgreSQL quiz repository."""
+    return SubmitQuizAnswerUseCase(
+        quiz_repository=_get_quiz_repository(settings.database_url),
+    )
+
+
+def get_generate_flashcard_drafts_use_case(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> GenerateFlashcardDraftsUseCase:
+    """Assemble GenerateFlashcardDraftsUseCase with note repo and structured JSON generator."""
+    return GenerateFlashcardDraftsUseCase(
+        note_repository=_get_note_repository(settings.database_url),
+        generator=_build_structured_learning_generator(settings),
+    )
+
+
+def get_create_deck_use_case(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> CreateDeckUseCase:
+    """Assemble CreateDeckUseCase with study deck and flashcard repositories."""
+    return CreateDeckUseCase(
+        deck_repository=_get_study_deck_repository(settings.database_url),
+        flashcard_repository=_get_flashcard_repository(settings.database_url),
+    )
+
+
+def get_list_decks_use_case(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ListDecksUseCase:
+    """Assemble ListDecksUseCase with study deck and flashcard repositories."""
+    return ListDecksUseCase(
+        deck_repository=_get_study_deck_repository(settings.database_url),
+        flashcard_repository=_get_flashcard_repository(settings.database_url),
+    )
+
+
+def get_get_deck_detail_use_case(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> GetDeckDetailUseCase:
+    """Assemble GetDeckDetailUseCase with study deck and flashcard repositories."""
+    return GetDeckDetailUseCase(
+        deck_repository=_get_study_deck_repository(settings.database_url),
+        flashcard_repository=_get_flashcard_repository(settings.database_url),
+    )
+
+
+def get_delete_deck_use_case(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> DeleteDeckUseCase:
+    """Assemble DeleteDeckUseCase with PostgreSQL study deck repository."""
+    return DeleteDeckUseCase(
+        deck_repository=_get_study_deck_repository(settings.database_url),
+    )
+
+
+def get_add_flashcards_to_deck_use_case(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> AddFlashcardsToDeckUseCase:
+    """Assemble AddFlashcardsToDeckUseCase with study deck and flashcard repositories."""
+    return AddFlashcardsToDeckUseCase(
+        deck_repository=_get_study_deck_repository(settings.database_url),
+        flashcard_repository=_get_flashcard_repository(settings.database_url),
+    )
+
+
+def get_update_flashcard_use_case(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> UpdateFlashcardUseCase:
+    """Assemble UpdateFlashcardUseCase with PostgreSQL flashcard repository."""
+    return UpdateFlashcardUseCase(
+        flashcard_repository=_get_flashcard_repository(settings.database_url),
+    )
+
+
+def get_delete_flashcard_use_case(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> DeleteFlashcardUseCase:
+    """Assemble DeleteFlashcardUseCase with PostgreSQL flashcard repository."""
+    return DeleteFlashcardUseCase(
+        flashcard_repository=_get_flashcard_repository(settings.database_url),
+    )
+
+
+def get_get_due_flashcards_use_case(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> GetDueFlashcardsUseCase:
+    """Assemble GetDueFlashcardsUseCase with study deck and flashcard repositories."""
+    return GetDueFlashcardsUseCase(
+        deck_repository=_get_study_deck_repository(settings.database_url),
+        flashcard_repository=_get_flashcard_repository(settings.database_url),
+    )
+
+
+def get_review_flashcard_use_case(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ReviewFlashcardUseCase:
+    """Assemble ReviewFlashcardUseCase with PostgreSQL flashcard repository."""
+    return ReviewFlashcardUseCase(
+        flashcard_repository=_get_flashcard_repository(settings.database_url),
     )

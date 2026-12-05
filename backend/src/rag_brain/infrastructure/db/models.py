@@ -8,8 +8,10 @@ from typing import Any
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     JSON,
+    Boolean,
     Computed,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -127,3 +129,126 @@ class ChatMessageModel(Base):
         default=list,
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class StudyDeckModel(Base):
+    """Persisted flashcard study deck grouped around a topic or document selection."""
+
+    __tablename__ = "study_decks"
+    __table_args__ = (Index("ix_study_decks_updated_at", "updated_at"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    document_ids: Mapped[list[str]] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"),
+        nullable=False,
+        default=list,
+    )
+    group_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class FlashcardModel(Base):
+    """Persisted flashcard with Anki-style SM-2 spaced repetition state."""
+
+    __tablename__ = "flashcards"
+    __table_args__ = (
+        Index("ix_flashcards_deck_id", "deck_id"),
+        Index("ix_flashcards_next_review_at", "next_review_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    deck_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("study_decks.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    document_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("documents.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    section_title: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    front: Mapped[str] = mapped_column(Text, nullable=False)
+    back: Mapped[str] = mapped_column(Text, nullable=False)
+    source_excerpt: Mapped[str | None] = mapped_column(Text, nullable=True)
+    repetitions: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    interval_days: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    ease_factor: Mapped[float] = mapped_column(Float, nullable=False, default=2.5)
+    lapses: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    next_review_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_reviewed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class FlashcardReviewLogModel(Base):
+    """Audit log of individual SM-2 flashcard reviews."""
+
+    __tablename__ = "flashcard_review_logs"
+    __table_args__ = (Index("ix_flashcard_review_logs_flashcard_id", "flashcard_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    flashcard_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("flashcards.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    rating: Mapped[str] = mapped_column(String(16), nullable=False)
+    previous_interval_days: Mapped[int] = mapped_column(Integer, nullable=False)
+    new_interval_days: Mapped[int] = mapped_column(Integer, nullable=False)
+    previous_ease_factor: Mapped[float] = mapped_column(Float, nullable=False)
+    new_ease_factor: Mapped[float] = mapped_column(Float, nullable=False)
+    reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class QuizSessionModel(Base):
+    """Persisted interactive quiz session with structured JSONB questions."""
+
+    __tablename__ = "quiz_sessions"
+    __table_args__ = (Index("ix_quiz_sessions_created_at", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    document_ids: Mapped[list[str]] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"),
+        nullable=False,
+        default=list,
+    )
+    questions: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"),
+        nullable=False,
+        default=list,
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class QuizAttemptModel(Base):
+    """Persisted user attempt and feedback for a single quiz question."""
+
+    __tablename__ = "quiz_attempts"
+    __table_args__ = (Index("ix_quiz_attempts_session_id", "quiz_session_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    quiz_session_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("quiz_sessions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    question_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    document_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("documents.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    user_answer: Mapped[str] = mapped_column(Text, nullable=False)
+    is_correct: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    correct_answer: Mapped[str] = mapped_column(Text, nullable=False)
+    explanation: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    document_title: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    source_excerpt: Mapped[str | None] = mapped_column(Text, nullable=True)
+    answered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

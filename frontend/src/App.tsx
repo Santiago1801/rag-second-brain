@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 
 import { ChatWorkspace } from "./chat/ChatWorkspace";
 import { GraphPlaceholder } from "./graph/GraphPlaceholder";
-import { LearningPlaceholder } from "./learning/LearningPlaceholder";
+import { LearningWorkspace } from "./learning/LearningWorkspace";
 import { NotesWorkspace } from "./notes/NotesWorkspace";
 import { SystemStatusPanel } from "./settings/components/SystemStatusPanel";
 import { useSystemStatus } from "./settings/hooks/useSystemStatus";
@@ -66,7 +66,9 @@ export function App() {
         )}
         {activeModule === "chat" && <ChatWorkspace onOpenDocument={handleOpenDocument} />}
         {activeModule === "graph" && <GraphPlaceholder />}
-        {activeModule === "learning" && <LearningPlaceholder />}
+        {activeModule === "learning" && (
+          <LearningWorkspace onOpenDocument={handleOpenDocument} />
+        )}
         {activeModule === "settings" && (
           <SystemStatusPanel
             apiBaseUrl={apiBaseUrl}

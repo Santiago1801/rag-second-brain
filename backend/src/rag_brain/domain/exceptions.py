@@ -96,3 +96,35 @@ class ConversationNotFoundError(DomainError):
     def __init__(self, conversation_id: str) -> None:
         self.conversation_id = conversation_id
         super().__init__(f"Conversation '{conversation_id}' was not found.")
+
+
+class DeckNotFoundError(DomainError):
+    """Raised when a requested study deck does not exist."""
+
+    def __init__(self, deck_id: str) -> None:
+        self.deck_id = deck_id
+        super().__init__(f"Study deck '{deck_id}' was not found.")
+
+
+class FlashcardNotFoundError(DomainError):
+    """Raised when a requested flashcard does not exist."""
+
+    def __init__(self, flashcard_id: str) -> None:
+        self.flashcard_id = flashcard_id
+        super().__init__(f"Flashcard '{flashcard_id}' was not found.")
+
+
+class QuizNotFoundError(DomainError):
+    """Raised when a requested quiz session does not exist."""
+
+    def __init__(self, quiz_id: str) -> None:
+        self.quiz_id = quiz_id
+        super().__init__(f"Quiz session '{quiz_id}' was not found.")
+
+
+class StructuredGenerationError(DomainError):
+    """Raised when an AI model fails to produce valid structured JSON after retries."""
+
+
+class InsufficientStudyMaterialError(DomainError):
+    """Raised when the selected study scope has no usable notes or content."""

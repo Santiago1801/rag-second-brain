@@ -9,13 +9,18 @@ from fastapi.responses import JSONResponse
 from rag_brain.domain.exceptions import (
     ConfigurationError,
     ConversationNotFoundError,
+    DeckNotFoundError,
     DomainError,
     EmbeddingDimensionMismatchError,
     EmbeddingModelMismatchError,
     EmptyDocumentContentError,
+    FlashcardNotFoundError,
+    InsufficientStudyMaterialError,
     InvalidNoteError,
     NoteNotFoundError,
     ProviderConnectionError,
+    QuizNotFoundError,
+    StructuredGenerationError,
     UnsupportedFileFormatError,
 )
 from rag_brain.infrastructure.config.settings import Settings
@@ -23,6 +28,7 @@ from rag_brain.presentation.dependencies import get_settings
 from rag_brain.presentation.routers.chat import router as chat_router
 from rag_brain.presentation.routers.documents import router as documents_router
 from rag_brain.presentation.routers.health import router as health_router
+from rag_brain.presentation.routers.learning import router as learning_router
 from rag_brain.presentation.routers.notes import router as notes_router
 
 
@@ -100,6 +106,41 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> JSONResponse:
         return JSONResponse(status_code=404, content={"detail": str(exc)})
 
+    @app.exception_handler(DeckNotFoundError)
+    async def handle_deck_not_found_error(
+        _request: Request,
+        exc: DeckNotFoundError,
+    ) -> JSONResponse:
+        return JSONResponse(status_code=404, content={"detail": str(exc)})
+
+    @app.exception_handler(FlashcardNotFoundError)
+    async def handle_flashcard_not_found_error(
+        _request: Request,
+        exc: FlashcardNotFoundError,
+    ) -> JSONResponse:
+        return JSONResponse(status_code=404, content={"detail": str(exc)})
+
+    @app.exception_handler(QuizNotFoundError)
+    async def handle_quiz_not_found_error(
+        _request: Request,
+        exc: QuizNotFoundError,
+    ) -> JSONResponse:
+        return JSONResponse(status_code=404, content={"detail": str(exc)})
+
+    @app.exception_handler(InsufficientStudyMaterialError)
+    async def handle_insufficient_study_material_error(
+        _request: Request,
+        exc: InsufficientStudyMaterialError,
+    ) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+    @app.exception_handler(StructuredGenerationError)
+    async def handle_structured_generation_error(
+        _request: Request,
+        exc: StructuredGenerationError,
+    ) -> JSONResponse:
+        return JSONResponse(status_code=502, content={"detail": str(exc)})
+
     @app.exception_handler(InvalidNoteError)
     async def handle_invalid_note_error(
         _request: Request,
@@ -118,6 +159,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(notes_router)
     app.include_router(documents_router)
     app.include_router(chat_router)
+    app.include_router(learning_router)
     return app
 
 
