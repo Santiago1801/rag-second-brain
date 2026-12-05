@@ -1,14 +1,23 @@
-"""Unit tests for document parsers (.md, .txt, in-memory .pdf) and LocalImportStorage."""
+"""Unit tests for document parsers (.md, .txt, in-memory .pdf, .docx) and LocalImportStorage."""
 
 from __future__ import annotations
 
+import io
 from pathlib import Path
 
+import docx
 import pymupdf
 import pytest
 
-from rag_brain.domain.exceptions import InvalidNoteError, UnsupportedFileFormatError
-from rag_brain.infrastructure.parsers.document_parsers import DocumentParserRegistry
+from rag_brain.domain.exceptions import (
+    EmptyDocumentContentError,
+    InvalidNoteError,
+    UnsupportedFileFormatError,
+)
+from rag_brain.infrastructure.parsers.document_parsers import (
+    DocumentParserRegistry,
+    DocxParser,
+)
 from rag_brain.infrastructure.storage.local_import_storage import LocalImportStorage
 
 
@@ -24,9 +33,29 @@ def _build_in_memory_pdf(pages: list[str]) -> bytes:
         doc.close()
 
 
+def _build_in_memory_docx(
+    paragraphs: list[str],
+    tables: list[list[list[str]]] | None = None,
+) -> bytes:
+    document = docx.Document()
+    for text in paragraphs:
+        document.add_paragraph(text)
+    for table_rows in tables or []:
+        if not table_rows:
+            continue
+        col_count = max(len(row) for row in table_rows)
+        table = document.add_table(rows=len(table_rows), cols=col_count)
+        for r_idx, row in enumerate(table_rows):
+            for c_idx, cell_text in enumerate(row):
+                table.cell(r_idx, c_idx).text = cell_text
+    buffer = io.BytesIO()
+    document.save(buffer)
+    return buffer.getvalue()
+
+
 def test_parser_extracts_markdown_and_plain_text_with_encoding_fallback() -> None:
     registry = DocumentParserRegistry()
-    assert {".md", ".txt", ".pdf"}.issubset(registry.supported_extensions())
+    assert {".md", ".txt", ".pdf", ".docx"}.issubset(registry.supported_extensions())
 
     md_bytes = "# Second Brain\n\nNotas con acentos: áéíóú ñ.".encode()
     assert "Notas con acentos: áéíóú ñ." in registry.extract_text("notes.md", md_bytes)
@@ -49,6 +78,44 @@ def test_parser_extracts_real_in_memory_pdf_pages() -> None:
 
     assert "pgvector cosine similarity" in extracted
     assert "tsvector GIN indexing" in extracted
+
+
+def test_parser_extracts_real_in_memory_docx_paragraphs_and_tables() -> None:
+    registry = DocumentParserRegistry()
+    docx_bytes = _build_in_memory_docx(
+        paragraphs=[
+            "Hexagonal Architecture Overview",
+            "",
+            "Domain ports stay decoupled from infrastructure adapters.",
+        ],
+        tables=[
+            [
+                ["Layer", "Responsibility"],
+                ["Domain", "Pure business rules and protocols"],
+                ["Infrastructure", "PostgreSQL, pgvector, and OpenAI SDK"],
+            ]
+        ],
+    )
+
+    extracted = registry.extract_text("architecture.docx", docx_bytes)
+
+    assert "Hexagonal Architecture Overview" in extracted
+    assert "Domain ports stay decoupled from infrastructure adapters." in extracted
+    assert "Layer | Responsibility" in extracted
+    assert "Domain | Pure business rules and protocols" in extracted
+    assert "Infrastructure | PostgreSQL, pgvector, and OpenAI SDK" in extracted
+
+
+def test_docx_parser_handles_blank_and_corrupt_archives() -> None:
+    parser = DocxParser()
+    blank_docx = _build_in_memory_docx(paragraphs=["", "   "])
+    assert parser.extract(blank_docx, "empty.docx") == ""
+
+    with pytest.raises(EmptyDocumentContentError):
+        parser.extract(b"not-a-valid-docx-zip", "corrupt.docx")
+
+    with pytest.raises(EmptyDocumentContentError):
+        parser.extract(b"", "zero.docx")
 
 
 def test_parser_returns_empty_string_for_blank_pdf_and_rejects_unknown_format() -> None:

@@ -99,6 +99,54 @@ export function deleteRequest(path: string, signal?: AbortSignal): Promise<void>
   return requestJson<void>("DELETE", path, { signal });
 }
 
+export function deleteJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+  return requestJson<T>("DELETE", path, { signal });
+}
+
+function parseFilenameFromContentDisposition(
+  headerValue: string | null,
+  fallbackFilename: string,
+): string {
+  if (!headerValue) {
+    return fallbackFilename;
+  }
+  const utf8Match = /filename\*=UTF-8''([^;]+)/i.exec(headerValue);
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1].trim());
+    } catch {
+      return utf8Match[1].trim();
+    }
+  }
+  const basicMatch = /filename="?([^";]+)"?/i.exec(headerValue);
+  if (basicMatch?.[1]) {
+    return basicMatch[1].trim();
+  }
+  return fallbackFilename;
+}
+
+export async function downloadBlob(
+  path: string,
+  signal?: AbortSignal,
+): Promise<{ blob: Blob; filename: string }> {
+  const response = await fetch(buildUrl(path), {
+    method: "GET",
+    signal,
+  });
+
+  if (!response.ok) {
+    const message = await extractErrorMessage(response, path);
+    throw new ApiError(message, response.status);
+  }
+
+  const blob = await response.blob();
+  const filename = parseFilenameFromContentDisposition(
+    response.headers.get("Content-Disposition"),
+    "second-brain-backup.zip",
+  );
+  return { blob, filename };
+}
+
 export async function postFormData<TResponse>(
   path: string,
   formData: FormData,

@@ -1,13 +1,15 @@
-"""Open/Closed document parser registry for `.md`, `.txt`, and `.pdf` files.
+"""Open/Closed document parser registry for `.md`, `.txt`, `.pdf`, and `.docx` files.
 
-Uses PyMuPDF (`fitz`) directly without LangChain or LlamaIndex wrappers.
+Uses PyMuPDF (`fitz`) and `python-docx` directly without LangChain or LlamaIndex wrappers.
 """
 
 from __future__ import annotations
 
+import io
 from collections.abc import Callable
 from pathlib import PurePosixPath
 
+import docx
 import pymupdf
 
 from rag_brain.domain.exceptions import EmptyDocumentContentError, UnsupportedFileFormatError
@@ -46,6 +48,44 @@ def _extract_pdf_text(raw_bytes: bytes, filename: str) -> str:
         doc.close()
 
 
+class DocxParser:
+    """Extract non-empty paragraphs and table rows from `.docx` byte streams."""
+
+    def extract(self, raw_bytes: bytes, filename: str) -> str:
+        """Parse a `.docx` file from bytes into clean plain-text blocks."""
+        if not raw_bytes:
+            raise EmptyDocumentContentError(filename)
+
+        try:
+            document = docx.Document(io.BytesIO(raw_bytes))
+        except Exception as exc:
+            raise EmptyDocumentContentError(filename) from exc
+
+        blocks: list[str] = []
+        for paragraph in document.paragraphs:
+            text = paragraph.text.strip()
+            if text:
+                blocks.append(text)
+
+        for table in document.tables:
+            row_lines: list[str] = []
+            for row in table.rows:
+                cell_texts: list[str] = []
+                for cell in row.cells:
+                    cleaned = " ".join(cell.text.split())
+                    if cleaned and (not cell_texts or cell_texts[-1] != cleaned):
+                        cell_texts.append(cleaned)
+                if cell_texts:
+                    row_lines.append(" | ".join(cell_texts))
+            if row_lines:
+                blocks.append("\n".join(row_lines))
+
+        return "\n\n".join(blocks)
+
+    def __call__(self, raw_bytes: bytes, filename: str) -> str:
+        return self.extract(raw_bytes, filename)
+
+
 class DocumentParserRegistry:
     """Extensible DocumentParserPort mapping lowercase extensions to parser functions (OCP)."""
 
@@ -55,6 +95,7 @@ class DocumentParserRegistry:
             self.register(".md", _decode_text_bytes)
             self.register(".txt", _decode_text_bytes)
             self.register(".pdf", _extract_pdf_text)
+            self.register(".docx", DocxParser())
         else:
             for ext, fn in parsers.items():
                 self.register(ext, fn)

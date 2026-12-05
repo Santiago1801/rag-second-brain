@@ -2508,3 +2508,252 @@ code {
     max-height: 460px;
   }
 }
+
+/* ==========================================================================
+   Phase 4 — Settings Workspace, AI Provider Config & Backup/Restore
+   ========================================================================== */
+
+.settings-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 2.25rem;
+}
+
+.settings-section {
+  border-top: 1px solid var(--border);
+  padding-top: 1.75rem;
+}
+
+.settings-section h2 {
+  margin: 0 0 0.35rem;
+  font-size: 1.35rem;
+}
+
+.settings-section h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.settings-hint {
+  font-size: 0.82rem;
+}
+
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0.75rem;
+}
+
+.preset-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background-color: var(--bg-elevated);
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.preset-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  background-color: rgba(76, 154, 255, 0.1);
+}
+
+.preset-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.preset-btn-title {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.preset-btn-url {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  word-break: break-all;
+}
+
+.form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  flex: 1;
+}
+
+.field-label {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.field-row {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-end;
+}
+
+.field-dims {
+  max-width: 120px;
+}
+
+.alert-ok {
+  background-color: var(--ok-bg);
+  color: var(--ok-text);
+  border: 1px solid rgba(86, 211, 154, 0.3);
+}
+
+.alert-warn {
+  background-color: var(--warn-bg);
+  color: var(--warn-text);
+  border: 1px solid rgba(242, 166, 90, 0.35);
+}
+
+.alert-info {
+  background-color: rgba(76, 154, 255, 0.1);
+  color: #a9ceff;
+  border: 1px solid rgba(76, 154, 255, 0.25);
+}
+
+.test-result-header {
+  margin-bottom: 0.35rem;
+}
+
+.test-result-detail {
+  margin: 0.25rem 0 0;
+  font-size: 0.86rem;
+}
+
+.discovered-models {
+  margin-top: 0.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.discovered-model-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.model-chip {
+  background-color: rgba(15, 20, 25, 0.55);
+  color: var(--text);
+  border: 1px solid rgba(86, 211, 154, 0.4);
+  border-radius: 999px;
+  padding: 0.25rem 0.65rem;
+  font-size: 0.8rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  cursor: pointer;
+}
+
+.model-chip:hover {
+  border-color: var(--accent);
+  background-color: rgba(76, 154, 255, 0.2);
+}
+
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.backup-copy {
+  font-size: 0.9rem;
+  margin-bottom: 1rem;
+}
+
+.backup-upload-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.9rem;
+}
+
+.backup-file-name {
+  font-size: 0.85rem;
+  word-break: break-all;
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  font-size: 0.88rem;
+  cursor: pointer;
+  margin-bottom: 0.85rem;
+}
+
+.checkbox-row input[type="checkbox"] {
+  margin-top: 0.2rem;
+}
+
+.backup-confirm-box {
+  margin-top: 0.75rem;
+  margin-bottom: 0;
+}
+
+.backup-confirm-title {
+  margin: 0 0 0.65rem;
+  font-size: 0.88rem;
+}
+
+.backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.backup-summary-card {
+  margin-top: 1.25rem;
+}
+
+.backup-metrics-grid {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.75rem;
+}
+
+.backup-metric {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.7rem 0.85rem;
+}
+
+.backup-metric dt {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-bottom: 0.2rem;
+}
+
+.backup-metric dd {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--text);
+}

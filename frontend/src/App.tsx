@@ -3,7 +3,7 @@ import { Suspense, lazy, useCallback, useState } from "react";
 import { ChatWorkspace } from "./chat/ChatWorkspace";
 import { LearningWorkspace } from "./learning/LearningWorkspace";
 import { NotesWorkspace } from "./notes/NotesWorkspace";
-import { SystemStatusPanel } from "./settings/components/SystemStatusPanel";
+import { SettingsWorkspace } from "./settings/SettingsWorkspace";
 import { useSystemStatus } from "./settings/hooks/useSystemStatus";
 import { getApiBaseUrl } from "./shared/api/client";
 
@@ -107,15 +107,7 @@ export function App() {
           />
         )}
         {activeModule === "settings" && (
-          <SystemStatusPanel
-            apiBaseUrl={apiBaseUrl}
-            systemHealth={status.systemHealth}
-            aiHealth={status.aiHealth}
-            isLoading={status.isLoading}
-            error={status.error}
-            lastCheckedAt={status.lastCheckedAt}
-            onRefresh={status.refresh}
-          />
+          <SettingsWorkspace apiBaseUrl={apiBaseUrl} status={status} />
         )}
       </main>
     </div>

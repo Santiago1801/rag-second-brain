@@ -9,6 +9,10 @@ from typing import Annotated
 from fastapi import Depends
 from sqlalchemy.orm import Session, sessionmaker
 
+from rag_brain.application.use_cases.backup import (
+    ExportBackupUseCase,
+    ImportBackupUseCase,
+)
 from rag_brain.application.use_cases.chat import (
     AskRagUseCase,
     DeleteConversationUseCase,
@@ -49,6 +53,14 @@ from rag_brain.application.use_cases.notes import (
     ListNotesUseCase,
     UpdateNoteUseCase,
 )
+from rag_brain.application.use_cases.settings import (
+    GetAISettingsUseCase,
+    ResetAISettingsUseCase,
+    TestAIConnectionUseCase,
+    UpdateAISettingsUseCase,
+    resolve_effective_ai_profile,
+)
+from rag_brain.domain.entities.ai_config import RuntimeAIProfile
 from rag_brain.infrastructure.ai.openai_compatible_adapter import (
     OpenAICompatibleChatAdapter,
     OpenAICompatibleEmbeddingAdapter,
@@ -56,7 +68,9 @@ from rag_brain.infrastructure.ai.openai_compatible_adapter import (
 from rag_brain.infrastructure.ai.structured_learning_adapter import (
     StructuredLearningGeneratorAdapter,
 )
+from rag_brain.infrastructure.config.local_settings_store import LocalRuntimeSettingsStore
 from rag_brain.infrastructure.config.settings import Settings
+from rag_brain.infrastructure.db.postgres_backup_repository import PostgresBackupRepository
 from rag_brain.infrastructure.db.postgres_chat_repository import PostgresChatRepository
 from rag_brain.infrastructure.db.postgres_chunk_repository import PostgresChunkRepository
 from rag_brain.infrastructure.db.postgres_graph_repository import PostgresGraphRepository
@@ -69,6 +83,7 @@ from rag_brain.infrastructure.db.postgres_learning_repository import (
 from rag_brain.infrastructure.db.postgres_note_repository import PostgresNoteRepository
 from rag_brain.infrastructure.db.session import create_session_factory
 from rag_brain.infrastructure.parsers.document_parsers import DocumentParserRegistry
+from rag_brain.infrastructure.storage.local_backup_storage import LocalBackupFileStorage
 from rag_brain.infrastructure.storage.local_import_storage import LocalImportStorage
 from rag_brain.infrastructure.storage.local_note_storage import LocalMarkdownNoteStorage
 
@@ -139,15 +154,48 @@ def _get_document_parser() -> DocumentParserRegistry:
     return DocumentParserRegistry()
 
 
+@lru_cache(maxsize=1)
+def _get_backup_repository(database_url: str) -> PostgresBackupRepository:
+    return PostgresBackupRepository(session_factory=_get_session_factory(database_url))
+
+
+@lru_cache(maxsize=1)
+def _get_backup_file_storage(data_dir: str) -> LocalBackupFileStorage:
+    return LocalBackupFileStorage(data_dir=Path(data_dir))
+
+
+@lru_cache(maxsize=1)
+def _get_runtime_settings_store(data_dir: str) -> LocalRuntimeSettingsStore:
+    return LocalRuntimeSettingsStore(data_dir=Path(data_dir))
+
+
+def _build_env_default_profile(settings: Settings) -> RuntimeAIProfile:
+    chat_config = settings.to_chat_config()
+    embedding_config = settings.to_embedding_config()
+    return RuntimeAIProfile(
+        provider=chat_config.provider,
+        chat=chat_config,
+        embedding=embedding_config,
+    )
+
+
+def resolve_effective_profile_for_settings(settings: Settings) -> RuntimeAIProfile:
+    """Resolve effective Chat & Embedding config (UI override in data/settings.json over .env)."""
+    store = _get_runtime_settings_store(settings.data_dir)
+    profile, _ = resolve_effective_ai_profile(store, _build_env_default_profile(settings))
+    return profile
+
+
 def get_check_system_health_use_case(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> CheckSystemHealthUseCase:
     """Assemble CheckSystemHealthUseCase with PostgreSQL health adapter."""
     db_adapter = _get_postgres_health_adapter(settings.database_url)
+    effective = resolve_effective_profile_for_settings(settings)
     return CheckSystemHealthUseCase(
         db_health_port=db_adapter,
-        chat_config=settings.to_chat_config(),
-        embedding_config=settings.to_embedding_config(),
+        chat_config=effective.chat,
+        embedding_config=effective.embedding,
     )
 
 
@@ -155,13 +203,12 @@ def get_check_ai_provider_use_case(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> CheckAIProviderUseCase:
     """Assemble CheckAIProviderUseCase with the OpenAI-compatible chat adapter."""
-    chat_config = settings.to_chat_config()
-    embedding_config = settings.to_embedding_config()
-    chat_adapter = OpenAICompatibleChatAdapter(config=chat_config)
+    effective = resolve_effective_profile_for_settings(settings)
+    chat_adapter = OpenAICompatibleChatAdapter(config=effective.chat)
     return CheckAIProviderUseCase(
         chat_model_port=chat_adapter,
-        chat_config=chat_config,
-        embedding_config=embedding_config,
+        chat_config=effective.chat,
+        embedding_config=effective.embedding,
     )
 
 
@@ -218,8 +265,9 @@ def get_index_document_use_case(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> IndexDocumentUseCase:
     """Assemble IndexDocumentUseCase with PostgreSQL repositories and embedding adapter."""
+    effective = resolve_effective_profile_for_settings(settings)
     embedding_adapter = OpenAICompatibleEmbeddingAdapter(
-        config=settings.to_embedding_config(),
+        config=effective.embedding,
         timeout_seconds=60.0,
     )
     return IndexDocumentUseCase(
@@ -246,8 +294,9 @@ def get_reindex_all_documents_use_case(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> ReindexAllDocumentsUseCase:
     """Assemble ReindexAllDocumentsUseCase to rebuild vectors across all documents."""
+    effective = resolve_effective_profile_for_settings(settings)
     embedding_adapter = OpenAICompatibleEmbeddingAdapter(
-        config=settings.to_embedding_config(),
+        config=effective.embedding,
         timeout_seconds=60.0,
     )
     index_use_case = IndexDocumentUseCase(
@@ -268,12 +317,13 @@ def get_ask_rag_use_case(
 ) -> AskRagUseCase:
     """Assemble AskRagUseCase with hybrid pgvector/tsvector retrieval and decoupled AI ports."""
     chunk_repo = _get_chunk_repository(settings.database_url)
+    effective = resolve_effective_profile_for_settings(settings)
     chat_adapter = OpenAICompatibleChatAdapter(
-        config=settings.to_chat_config(),
+        config=effective.chat,
         timeout_seconds=120.0,
     )
     embedding_adapter = OpenAICompatibleEmbeddingAdapter(
-        config=settings.to_embedding_config(),
+        config=effective.embedding,
         timeout_seconds=60.0,
     )
     return AskRagUseCase(
@@ -315,8 +365,9 @@ def get_delete_conversation_use_case(
 def _build_structured_learning_generator(
     settings: Settings,
 ) -> StructuredLearningGeneratorAdapter:
+    effective = resolve_effective_profile_for_settings(settings)
     chat_adapter = OpenAICompatibleChatAdapter(
-        config=settings.to_chat_config(),
+        config=effective.chat,
         timeout_seconds=120.0,
     )
     return StructuredLearningGeneratorAdapter(chat_model=chat_adapter, max_repair_retries=2)
@@ -476,4 +527,70 @@ def get_rebuild_semantic_graph_cache_use_case(
     return RebuildSemanticGraphCacheUseCase(
         vector_read_port=graph_repo,
         semantic_cache_port=graph_repo,
+    )
+
+
+def get_export_backup_use_case(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ExportBackupUseCase:
+    """Assemble ExportBackupUseCase with PostgreSQL snapshot and local user file archive ports."""
+    return ExportBackupUseCase(
+        backup_data_port=_get_backup_repository(settings.database_url),
+        backup_files_port=_get_backup_file_storage(settings.data_dir),
+    )
+
+
+def get_import_backup_use_case(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ImportBackupUseCase:
+    """Assemble ImportBackupUseCase with transactional restore and optional reindex."""
+    return ImportBackupUseCase(
+        backup_data_port=_get_backup_repository(settings.database_url),
+        backup_files_port=_get_backup_file_storage(settings.data_dir),
+        reindex_use_case=get_reindex_all_documents_use_case(settings),
+        rebuild_graph_use_case=get_rebuild_semantic_graph_cache_use_case(settings),
+    )
+
+
+def get_ai_settings_use_case(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> GetAISettingsUseCase:
+    """Assemble GetAISettingsUseCase backed by local runtime override store and `.env` defaults."""
+    return GetAISettingsUseCase(
+        settings_store=_get_runtime_settings_store(settings.data_dir),
+        env_default_profile=_build_env_default_profile(settings),
+    )
+
+
+def get_update_ai_settings_use_case(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> UpdateAISettingsUseCase:
+    """Assemble UpdateAISettingsUseCase to persist local runtime overrides."""
+    return UpdateAISettingsUseCase(
+        settings_store=_get_runtime_settings_store(settings.data_dir),
+        env_default_profile=_build_env_default_profile(settings),
+    )
+
+
+def get_reset_ai_settings_use_case(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ResetAISettingsUseCase:
+    """Assemble ResetAISettingsUseCase to restore `.env` defaults."""
+    return ResetAISettingsUseCase(
+        settings_store=_get_runtime_settings_store(settings.data_dir),
+        env_default_profile=_build_env_default_profile(settings),
+    )
+
+
+def get_test_ai_connection_use_case(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> TestAIConnectionUseCase:
+    """Assemble TestAIConnectionUseCase with an OpenAI-compatible chat adapter factory."""
+    return TestAIConnectionUseCase(
+        settings_store=_get_runtime_settings_store(settings.data_dir),
+        env_default_profile=_build_env_default_profile(settings),
+        chat_adapter_factory=lambda config: OpenAICompatibleChatAdapter(
+            config=config,
+            timeout_seconds=10.0,
+        ),
     )

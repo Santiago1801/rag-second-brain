@@ -58,3 +58,22 @@ class EmbeddingProviderConfig:
         _validate_non_empty(self.model, "embedding model")
         if self.dimensions <= 0:
             raise ConfigurationError("embedding dimensions must be a positive integer.")
+
+
+def mask_api_key(api_key: str) -> str:
+    """Return a non-reversible masked representation of an API key."""
+    cleaned = api_key.strip()
+    if not cleaned:
+        return ""
+    if len(cleaned) <= 8:
+        return "****"
+    return f"{cleaned[:3]}...{cleaned[-4:]}"
+
+
+@dataclass(frozen=True, slots=True)
+class RuntimeAIProfile:
+    """Combined validated runtime profile for chat and embedding providers."""
+
+    provider: AIProviderType
+    chat: ChatProviderConfig
+    embedding: EmbeddingProviderConfig

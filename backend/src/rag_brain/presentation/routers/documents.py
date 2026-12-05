@@ -36,13 +36,13 @@ def _parse_tags_csv(raw_tags: str) -> list[str]:
     status_code=status.HTTP_201_CREATED,
 )
 async def import_document(
-    file: Annotated[UploadFile, File(description="Document file (.md, .txt, or .pdf)")],
+    file: Annotated[UploadFile, File(description="Document file (.md, .txt, .pdf, or .docx)")],
     use_case: Annotated[ImportDocumentUseCase, Depends(get_import_document_use_case)],
     group_name: Annotated[str, Form()] = DEFAULT_GROUP_NAME,
     tags: Annotated[str, Form()] = "",
     auto_index: Annotated[bool, Form()] = True,
 ) -> ImportDocumentResponse:
-    """Import a `.md`, `.txt`, or `.pdf` file into `data/imports/` and index it."""
+    """Import a `.md`, `.txt`, `.pdf`, or `.docx` file into `data/imports/` and index it."""
     raw_bytes = await file.read()
     filename = file.filename or "untitled"
     result = use_case.execute(

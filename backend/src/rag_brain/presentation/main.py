@@ -16,6 +16,7 @@ from rag_brain.domain.exceptions import (
     EmptyDocumentContentError,
     FlashcardNotFoundError,
     InsufficientStudyMaterialError,
+    InvalidBackupArchiveError,
     InvalidNoteError,
     NoteNotFoundError,
     ProviderConnectionError,
@@ -25,12 +26,14 @@ from rag_brain.domain.exceptions import (
 )
 from rag_brain.infrastructure.config.settings import Settings
 from rag_brain.presentation.dependencies import get_settings
+from rag_brain.presentation.routers.backup import router as backup_router
 from rag_brain.presentation.routers.chat import router as chat_router
 from rag_brain.presentation.routers.documents import router as documents_router
 from rag_brain.presentation.routers.graph import router as graph_router
 from rag_brain.presentation.routers.health import router as health_router
 from rag_brain.presentation.routers.learning import router as learning_router
 from rag_brain.presentation.routers.notes import router as notes_router
+from rag_brain.presentation.routers.settings import router as settings_router
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -49,6 +52,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["Content-Disposition"],
     )
 
     @app.exception_handler(ConfigurationError)
@@ -149,6 +153,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> JSONResponse:
         return JSONResponse(status_code=422, content={"detail": str(exc)})
 
+    @app.exception_handler(InvalidBackupArchiveError)
+    async def handle_invalid_backup_archive_error(
+        _request: Request,
+        exc: InvalidBackupArchiveError,
+    ) -> JSONResponse:
+        return JSONResponse(status_code=400, content={"detail": str(exc)})
+
     @app.exception_handler(DomainError)
     async def handle_domain_error(
         _request: Request,
@@ -162,6 +173,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(chat_router)
     app.include_router(learning_router)
     app.include_router(graph_router)
+    app.include_router(backup_router)
+    app.include_router(settings_router)
     return app
 
 

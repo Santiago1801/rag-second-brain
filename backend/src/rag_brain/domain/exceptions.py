@@ -49,7 +49,7 @@ class UnsupportedFileFormatError(DomainError):
     def __init__(self, extension: str, supported: tuple[str, ...] = ()) -> None:
         self.extension = extension
         self.supported = supported
-        supported_label = ", ".join(sorted(supported)) if supported else ".md, .txt, .pdf"
+        supported_label = ", ".join(sorted(supported)) if supported else ".md, .txt, .pdf, .docx"
         display_ext = extension or "<none>"
         super().__init__(
             f"Unsupported file format '{display_ext}'. Supported formats: {supported_label}."
@@ -128,3 +128,7 @@ class StructuredGenerationError(DomainError):
 
 class InsufficientStudyMaterialError(DomainError):
     """Raised when the selected study scope has no usable notes or content."""
+
+
+class InvalidBackupArchiveError(DomainError):
+    """Raised when a backup ZIP archive is malformed, incomplete, or unsafe."""

@@ -95,7 +95,7 @@ export function NoteListSidebar({
           <input
             ref={fileInputRef}
             type="file"
-            accept=".md,.txt,.pdf"
+            accept=".md,.txt,.pdf,.docx"
             className="visually-hidden"
             onChange={(event) => void handleFileSelected(event)}
           />
@@ -105,7 +105,7 @@ export function NoteListSidebar({
             disabled={isImporting || isReindexing}
             onClick={() => fileInputRef.current?.click()}
           >
-            {isImporting ? "Importing..." : "Import .md / .txt / .pdf"}
+            {isImporting ? "Importing..." : "Import .md / .txt / .pdf / .docx"}
           </button>
           <button
             type="button"
@@ -154,7 +154,7 @@ export function NoteListSidebar({
           <p className="muted notes-empty-state">Loading documents...</p>
         ) : notes.length === 0 ? (
           <p className="muted notes-empty-state">
-            No documents in this view yet. Create a note or import a .md, .txt, or .pdf file.
+            No documents in this view yet. Create a note or import a .md, .txt, .pdf, or .docx file.
           </p>
         ) : (
           notes.map((note) => {

@@ -128,10 +128,10 @@ data/
 - [x] Acceso rápido desde el grafo para abrir notas o crear sesiones de estudio a partir de un clúster.
 
 ### Fase 4 — Respaldos, Formatos Adicionales y Publicación Open Source
-- [ ] Soporte de importación para `.docx`.
-- [ ] Exportación e importación de respaldos manuales en `.zip` con reindexación automática.
-- [ ] Guía de inicio rápido en `README.md` y documentación/capturas de configuración para Docker Compose, LM Studio, OpenAI y NVIDIA.
-- [ ] Pruebas automatizadas del núcleo (chunking, algoritmo SM-2, adaptador de IA, exportación/importación).
+- [x] Soporte de importación para `.docx`.
+- [x] Exportación e importación de respaldos manuales en `.zip` con reindexación automática.
+- [x] Guía de inicio rápido en `README.md` y documentación/capturas de configuración para Docker Compose, LM Studio, OpenAI y NVIDIA.
+- [x] Pruebas automatizadas del núcleo (chunking, algoritmo SM-2, adaptador de IA, exportación/importación).
 
 ---
 
