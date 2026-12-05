@@ -1,7 +1,7 @@
 """Create Active Learning tables (decks, flashcards, review logs, quizzes, attempts).
 
 Revision ID: 0004_create_learning_tables
-Revises: 0003_create_chunks_and_chat_tables
+Revises: 0003_chunks_and_chat
 Create Date: 2026-04-14 00:00:00
 """
 
@@ -14,7 +14,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0004_create_learning_tables"
-down_revision: str | None = "0003_create_chunks_and_chat_tables"
+down_revision: str | None = "0003_chunks_and_chat"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

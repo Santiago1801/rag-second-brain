@@ -90,3 +90,21 @@ def test_no_forbidden_rag_frameworks_anywhere_in_backend() -> None:
                 violations.append(f"{file_path.relative_to(SRC_ROOT)} imports '{imported}'")
 
     assert not violations, "Prohibited RAG framework imported:\n" + "\n".join(violations)
+
+
+def test_alembic_revision_ids_fit_varchar_32() -> None:
+    versions_dir = Path(__file__).resolve().parents[2] / "alembic" / "versions"
+    files = _python_files(versions_dir)
+    assert files, "Expected at least one Alembic migration"
+
+    violations: list[str] = []
+    for file_path in files:
+        tree = ast.parse(file_path.read_text(encoding="utf-8"), filename=str(file_path))
+        for node in tree.body:
+            if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                if node.target.id == "revision" and isinstance(node.value, ast.Constant):
+                    rev = str(node.value.value)
+                    if len(rev) > 32:
+                        violations.append(f"{file_path.name}: '{rev}' ({len(rev)} chars > 32)")
+
+    assert not violations, "Alembic revision IDs exceed VARCHAR(32):\n" + "\n".join(violations)

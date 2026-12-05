@@ -1,6 +1,6 @@
 """Create document_chunks (pgvector + tsvector) and chat conversation/message tables.
 
-Revision ID: 0003_create_chunks_and_chat_tables
+Revision ID: 0003_chunks_and_chat
 Revises: 0002_create_documents_table
 Create Date: 2026-04-13 00:30:00
 """
@@ -14,7 +14,7 @@ from alembic import op
 from pgvector.sqlalchemy import Vector
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0003_create_chunks_and_chat_tables"
+revision: str = "0003_chunks_and_chat"
 down_revision: str | None = "0002_create_documents_table"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
