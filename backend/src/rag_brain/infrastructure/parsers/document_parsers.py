@@ -6,13 +6,20 @@ Uses PyMuPDF (`fitz`) and `python-docx` directly without LangChain or LlamaIndex
 from __future__ import annotations
 
 import io
+import zipfile
 from collections.abc import Callable
 from pathlib import PurePosixPath
 
 import docx
 import pymupdf
 
-from rag_brain.domain.exceptions import EmptyDocumentContentError, UnsupportedFileFormatError
+from rag_brain.domain.exceptions import (
+    EmptyDocumentContentError,
+    PayloadTooLargeError,
+    UnsupportedFileFormatError,
+)
+
+DEFAULT_DOCX_MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024
 
 ParserFn = Callable[[bytes, str], str]
 
@@ -51,11 +58,31 @@ def _extract_pdf_text(raw_bytes: bytes, filename: str) -> str:
 class DocxParser:
     """Extract non-empty paragraphs and table rows from `.docx` byte streams."""
 
+    def __init__(
+        self,
+        max_uncompressed_bytes: int = DEFAULT_DOCX_MAX_UNCOMPRESSED_BYTES,
+    ) -> None:
+        self._max_uncompressed_bytes = max_uncompressed_bytes
+
+    def _enforce_uncompressed_limit(self, raw_bytes: bytes, filename: str) -> None:
+        """A `.docx` is a ZIP: reject zip bombs before python-docx decompresses it."""
+        try:
+            with zipfile.ZipFile(io.BytesIO(raw_bytes)) as archive:
+                total = sum(info.file_size for info in archive.infolist())
+        except zipfile.BadZipFile as exc:
+            raise EmptyDocumentContentError(filename) from exc
+        if total > self._max_uncompressed_bytes:
+            raise PayloadTooLargeError(
+                f"'{filename}' expands to {total} bytes; "
+                f"the limit is {self._max_uncompressed_bytes} bytes."
+            )
+
     def extract(self, raw_bytes: bytes, filename: str) -> str:
         """Parse a `.docx` file from bytes into clean plain-text blocks."""
         if not raw_bytes:
             raise EmptyDocumentContentError(filename)
 
+        self._enforce_uncompressed_limit(raw_bytes, filename)
         try:
             document = docx.Document(io.BytesIO(raw_bytes))
         except Exception as exc:

@@ -22,6 +22,7 @@ from rag_brain.domain.exceptions import (
     InvalidGroupError,
     InvalidNoteError,
     NoteNotFoundError,
+    PayloadTooLargeError,
     ProtectedGroupError,
     ProviderConnectionError,
     QuizNotFoundError,
@@ -192,6 +193,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         exc: InvalidBackupArchiveError,
     ) -> JSONResponse:
         return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+    @app.exception_handler(PayloadTooLargeError)
+    async def handle_payload_too_large_error(
+        _request: Request,
+        exc: PayloadTooLargeError,
+    ) -> JSONResponse:
+        return JSONResponse(status_code=413, content={"detail": str(exc)})
 
     @app.exception_handler(DomainError)
     async def handle_domain_error(

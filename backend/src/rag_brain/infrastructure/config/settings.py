@@ -36,6 +36,11 @@ class Settings(BaseSettings):
     data_dir: str = "../data"
     cors_origins: str = "http://localhost:5173"
 
+    max_document_upload_mb: int = 50
+    max_backup_upload_mb: int = 500
+    max_backup_uncompressed_mb: int = 1024
+    max_backup_entries: int = 20_000
+
     def _resolve_provider(self) -> AIProviderType:
         normalized = self.ai_provider.strip().lower()
         try:

@@ -134,6 +134,10 @@ class InvalidBackupArchiveError(DomainError):
     """Raised when a backup ZIP archive is malformed, incomplete, or unsafe."""
 
 
+class PayloadTooLargeError(DomainError):
+    """Raised when an upload or its decompressed contents exceed the configured size limits."""
+
+
 class GroupNotFoundError(DomainError):
     """Raised when a requested category/group does not exist."""
 

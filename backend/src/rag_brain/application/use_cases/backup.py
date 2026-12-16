@@ -6,7 +6,7 @@ import io
 import json
 import re
 import zipfile
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import PurePosixPath
 from typing import Protocol
@@ -22,6 +22,7 @@ from rag_brain.domain.entities.graph import GraphRebuildResult
 from rag_brain.domain.exceptions import (
     DomainError,
     InvalidBackupArchiveError,
+    PayloadTooLargeError,
     ProviderConnectionError,
 )
 from rag_brain.domain.ports.backup_ports import BackupDataPort, BackupFileArchivePort
@@ -42,6 +43,35 @@ EXPECTED_TABLES = (
     "quiz_attempts",
 )
 _WINDOWS_DRIVE_RE = re.compile(r"^[A-Za-z]:")
+
+
+@dataclass(frozen=True, slots=True)
+class ArchiveLimits:
+    """Upper bounds checked against ZIP headers before anything is decompressed."""
+
+    max_entries: int = 20_000
+    max_entry_bytes: int = 256 * 1024 * 1024
+    max_total_bytes: int = 1024 * 1024 * 1024
+
+
+def _enforce_archive_limits(infos: list[zipfile.ZipInfo], limits: ArchiveLimits) -> None:
+    """Reject zip bombs using declared sizes; `zipfile` never reads past a member's file_size."""
+    if len(infos) > limits.max_entries:
+        raise PayloadTooLargeError(
+            f"Backup archive has {len(infos)} entries; the limit is {limits.max_entries}."
+        )
+    total = 0
+    for info in infos:
+        if info.file_size > limits.max_entry_bytes:
+            raise PayloadTooLargeError(
+                f"Backup entry '{info.filename}' expands to {info.file_size} bytes; "
+                f"the per-file limit is {limits.max_entry_bytes} bytes."
+            )
+        total += info.file_size
+    if total > limits.max_total_bytes:
+        raise PayloadTooLargeError(
+            f"Backup archive expands to {total} bytes; the limit is {limits.max_total_bytes} bytes."
+        )
 
 
 class ReindexRunner(Protocol):
@@ -211,11 +241,14 @@ class ImportBackupUseCase:
         backup_files_port: BackupFileArchivePort,
         reindex_use_case: ReindexRunner,
         rebuild_graph_use_case: GraphRebuildRunner,
+        *,
+        limits: ArchiveLimits | None = None,
     ) -> None:
         self._backup_data_port = backup_data_port
         self._backup_files_port = backup_files_port
         self._reindex_use_case = reindex_use_case
         self._rebuild_graph_use_case = rebuild_graph_use_case
+        self._limits = limits or ArchiveLimits()
 
     def execute(self, zip_bytes: bytes, *, reindex: bool = True) -> BackupImportResult:
         if not zip_bytes:
@@ -231,8 +264,10 @@ class ImportBackupUseCase:
             seen_file_paths: set[str] = set()
             has_manifest = False
             has_database = False
+            members = archive.infolist()
+            _enforce_archive_limits(members, self._limits)
 
-            for info in archive.infolist():
+            for info in members:
                 user_rel_path = _validate_archive_member_path(info.filename, is_dir=info.is_dir())
                 if info.is_dir():
                     continue

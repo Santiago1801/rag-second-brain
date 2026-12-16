@@ -12,16 +12,19 @@ from rag_brain.application.use_cases.ingestion import (
     ReindexAllDocumentsUseCase,
 )
 from rag_brain.domain.entities.note import DEFAULT_GROUP_NAME
+from rag_brain.infrastructure.config.settings import Settings
 from rag_brain.presentation.dependencies import (
     get_import_document_use_case,
     get_index_document_use_case,
     get_reindex_all_documents_use_case,
+    get_settings,
 )
 from rag_brain.presentation.schemas.rag import (
     ImportDocumentResponse,
     IndexDocumentResponse,
     ReindexAllResponse,
 )
+from rag_brain.presentation.uploads import megabytes, read_upload_limited
 
 router = APIRouter(prefix="/api/v1/documents", tags=["documents"])
 
@@ -38,12 +41,13 @@ def _parse_tags_csv(raw_tags: str) -> list[str]:
 async def import_document(
     file: Annotated[UploadFile, File(description="Document file (.md, .txt, .pdf, or .docx)")],
     use_case: Annotated[ImportDocumentUseCase, Depends(get_import_document_use_case)],
+    settings: Annotated[Settings, Depends(get_settings)],
     group_name: Annotated[str, Form()] = DEFAULT_GROUP_NAME,
     tags: Annotated[str, Form()] = "",
     auto_index: Annotated[bool, Form()] = True,
 ) -> ImportDocumentResponse:
     """Import a `.md`, `.txt`, `.pdf`, or `.docx` file into `data/imports/` and index it."""
-    raw_bytes = await file.read()
+    raw_bytes = await read_upload_limited(file, megabytes(settings.max_document_upload_mb))
     filename = file.filename or "untitled"
     result = use_case.execute(
         filename=filename,
