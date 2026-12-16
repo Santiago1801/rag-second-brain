@@ -18,6 +18,28 @@ from rag_brain.domain.exceptions import ProviderConnectionError
 from rag_brain.domain.ports.ai_ports import ChatModelPort
 from rag_brain.domain.ports.settings_port import RuntimeSettingsStorePort
 
+
+def _normalize_base_url(base_url: str) -> str:
+    return base_url.strip().rstrip("/").lower()
+
+
+def resolve_api_key(
+    submitted_key: str | None,
+    target_base_url: str,
+    stored_base_url: str,
+    stored_key: str,
+) -> str:
+    """Return the API key to use, reusing the stored key only for the same endpoint.
+
+    A stored secret is never forwarded to a different base URL: otherwise anyone able to
+    change the endpoint could make the backend send the saved key to a host they control.
+    """
+    if submitted_key is not None and submitted_key.strip():
+        return submitted_key.strip()
+    if _normalize_base_url(target_base_url) == _normalize_base_url(stored_base_url):
+        return stored_key
+    return ""
+
 AISettingsSource = Literal["local_override", "env_default"]
 
 
@@ -112,7 +134,10 @@ class GetAISettingsUseCase:
 
 
 class UpdateAISettingsUseCase:
-    """Validate and persist a local runtime AI override while preserving omitted API keys."""
+    """Validate and persist a local runtime AI override.
+
+    Omitted API keys are preserved only while the base URL stays the same.
+    """
 
     def __init__(
         self,
@@ -128,15 +153,17 @@ class UpdateAISettingsUseCase:
             self._env_default_profile,
         )
 
-        resolved_chat_key = (
-            payload.chat_api_key.strip()
-            if payload.chat_api_key is not None and payload.chat_api_key.strip()
-            else current_profile.chat.api_key
+        resolved_chat_key = resolve_api_key(
+            payload.chat_api_key,
+            payload.chat_base_url,
+            current_profile.chat.base_url,
+            current_profile.chat.api_key,
         )
-        resolved_embedding_key = (
-            payload.embedding_api_key.strip()
-            if payload.embedding_api_key is not None and payload.embedding_api_key.strip()
-            else current_profile.embedding.api_key
+        resolved_embedding_key = resolve_api_key(
+            payload.embedding_api_key,
+            payload.embedding_base_url,
+            current_profile.embedding.base_url,
+            current_profile.embedding.api_key,
         )
         resolved_embedding_provider = payload.embedding_provider or payload.provider
 
@@ -207,10 +234,11 @@ class TestAIConnectionUseCase:
             if payload is not None and payload.base_url is not None and payload.base_url.strip()
             else active_profile.chat.base_url
         )
-        api_key = (
-            payload.api_key.strip()
-            if payload is not None and payload.api_key is not None and payload.api_key.strip()
-            else active_profile.chat.api_key
+        api_key = resolve_api_key(
+            payload.api_key if payload is not None else None,
+            base_url,
+            active_profile.chat.base_url,
+            active_profile.chat.api_key,
         )
         model = (
             payload.model.strip()

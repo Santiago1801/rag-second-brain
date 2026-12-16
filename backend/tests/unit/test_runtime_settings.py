@@ -313,3 +313,78 @@ def test_test_ai_connection_use_case_resolves_overrides_and_handles_failures(
     assert route_resp.provider == "nvidia"
     assert route_resp.base_url == "https://integrate.api.nvidia.com/v1"
     assert route_resp.available_models == ["gpt-4o-mini", "gpt-4.1-mini"]
+
+
+def _saved_openai_input(**overrides: object) -> UpdateAISettingsInput:
+    values: dict[str, object] = {
+        "provider": AIProviderType.OPENAI,
+        "chat_base_url": "https://api.openai.com/v1",
+        "chat_api_key": "sk-live-chat-secret-1111",
+        "chat_model": "gpt-4o-mini",
+        "embedding_provider": AIProviderType.OPENAI,
+        "embedding_base_url": "https://api.openai.com/v1",
+        "embedding_api_key": "sk-live-embed-secret-2222",
+        "embedding_model": "text-embedding-3-small",
+        "embedding_dimensions": 1536,
+    }
+    values.update(overrides)
+    return UpdateAISettingsInput(**values)  # type: ignore[arg-type]
+
+
+def test_update_ai_settings_drops_stored_keys_when_base_url_changes(tmp_path: Path) -> None:
+    store = LocalRuntimeSettingsStore(data_dir=tmp_path)
+    updater = UpdateAISettingsUseCase(store, _default_profile())
+    updater.execute(_saved_openai_input())
+
+    redirected = updater.execute(
+        _saved_openai_input(
+            chat_base_url="http://attacker.example/v1",
+            chat_api_key="",
+            embedding_base_url="http://attacker.example/v1",
+            embedding_api_key=None,
+        )
+    )
+
+    assert redirected.has_chat_api_key is False
+    assert redirected.has_embedding_api_key is False
+    stored = store.load_profile()
+    assert stored is not None
+    assert stored.chat.api_key == ""
+    assert stored.embedding.api_key == ""
+
+
+def test_update_ai_settings_keeps_stored_key_when_base_url_only_differs_by_trailing_slash(
+    tmp_path: Path,
+) -> None:
+    store = LocalRuntimeSettingsStore(data_dir=tmp_path)
+    updater = UpdateAISettingsUseCase(store, _default_profile())
+    updater.execute(_saved_openai_input())
+
+    updated = updater.execute(
+        _saved_openai_input(chat_base_url="https://api.openai.com/v1/ ", chat_api_key="")
+    )
+
+    assert updated.chat_api_key_masked == "sk-...1111"
+
+
+def test_test_ai_connection_never_sends_stored_key_to_a_different_base_url(
+    tmp_path: Path,
+) -> None:
+    store = LocalRuntimeSettingsStore(data_dir=tmp_path)
+    UpdateAISettingsUseCase(store, _default_profile()).execute(_saved_openai_input())
+    captured: list[ChatProviderConfig] = []
+
+    def factory(config: ChatProviderConfig) -> FakeChatModelAdapter:
+        captured.append(config)
+        return FakeChatModelAdapter(models=("m",))
+
+    use_case = ProbeAIConnectionUseCase(store, _default_profile(), factory)
+
+    use_case.execute(ProbeAIConnectionInput(base_url="http://attacker.example/v1"))
+    assert captured[-1].api_key == ""
+
+    use_case.execute(ProbeAIConnectionInput(base_url="https://api.openai.com/v1"))
+    assert captured[-1].api_key == "sk-live-chat-secret-1111"
+
+    use_case.execute()
+    assert captured[-1].api_key == "sk-live-chat-secret-1111"

@@ -248,6 +248,7 @@ npm install
    - `db`: imagen `pgvector/pgvector:pg16`, volumen persistente `postgres_data` y `healthcheck` con `pg_isready`.
    - `backend`: construye `./backend`, espera a que `db` esté `service_healthy`, monta `./data:/app/data` y declara `extra_hosts: ["host.docker.internal:host-gateway"]`.
    - `frontend`: construye `./frontend`, expone el puerto `5173` y recibe `VITE_API_BASE_URL`.
+   - **Puertos solo en `127.0.0.1`:** publica cada puerto como `"127.0.0.1:8000:8000"` (igual para `5432` y `5173`). La API no tiene autenticación porque es una app personal; si publicas `"8000:8000"`, Docker escucha en todas las interfaces y cualquier equipo de tu red Wi-Fi podría leer tus notas, restaurar un respaldo encima de tus datos o cambiar la configuración de IA. Verifica con `docker compose ps`: la columna de puertos debe mostrar `127.0.0.1:8000->8000/tcp`.
 2. Crea tu archivo local `.env` a partir de la plantilla (nunca lo subas a Git):
 
 ```powershell
