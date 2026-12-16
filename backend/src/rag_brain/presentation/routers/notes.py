@@ -39,10 +39,15 @@ def list_notes(
     """List notes optionally filtered by group and/or tag."""
     filtered_notes = use_case.execute(group_name=group, tag=tag)
     all_notes = filtered_notes if (group is None and tag is None) else use_case.execute()
-    groups = sorted({note.group_name for note in all_notes})
+    groups = use_case.list_available_groups(all_notes)
+    tags = sorted(
+        {note_tag for note in all_notes for note_tag in note.tags},
+        key=lambda tag_value: (tag_value.casefold(), tag_value),
+    )
     return NoteListResponse(
         items=[NoteResponse.from_domain(note) for note in filtered_notes],
         groups=groups,
+        tags=tags,
     )
 
 

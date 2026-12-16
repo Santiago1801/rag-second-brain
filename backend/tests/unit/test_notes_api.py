@@ -109,6 +109,7 @@ def test_notes_router_crud_lifecycle(tmp_path: Path) -> None:
     assert len(listed.items) == 1
     assert listed.items[0].id == created.id
     assert listed.groups == ["Backend", "Databases"]
+    assert listed.tags == ["fastapi", "postgres", "rag"]
 
     # Get note
     fetched = get_note(note_id=created.id, use_case=get_uc)
@@ -139,3 +140,45 @@ def test_notes_router_crud_lifecycle(tmp_path: Path) -> None:
             payload=CreateNoteRequest(title="   ", content=""),
             use_case=create_uc,
         )
+
+
+def test_list_notes_returns_sorted_unique_tags_even_when_filtered(tmp_path: Path) -> None:
+    repo = _FakeRepo()
+    storage = LocalMarkdownNoteStorage(data_dir=tmp_path)
+
+    create_uc = CreateNoteUseCase(repo, storage)
+    list_uc = ListNotesUseCase(repo)
+
+    create_note(
+        payload=CreateNoteRequest(
+            title="Hybrid Search",
+            group_name="Databases",
+            tags=["rag", "Postgres", "bm25"],
+            content="Hybrid search notes",
+        ),
+        use_case=create_uc,
+    )
+    create_note(
+        payload=CreateNoteRequest(
+            title="FastAPI Dependencies",
+            group_name="Backend",
+            tags=["API", "RAG", "rag", "fastapi"],
+            content="Dependency injection notes",
+        ),
+        use_case=create_uc,
+    )
+
+    unfiltered = list_notes(use_case=list_uc, group=None, tag=None)
+    assert len(unfiltered.items) == 2
+    assert unfiltered.groups == ["Backend", "Databases"]
+    assert unfiltered.tags == ["API", "bm25", "fastapi", "Postgres", "RAG", "rag"]
+
+    by_group = list_notes(use_case=list_uc, group="Backend", tag=None)
+    assert [item.title for item in by_group.items] == ["FastAPI Dependencies"]
+    assert by_group.groups == ["Backend", "Databases"]
+    assert by_group.tags == ["API", "bm25", "fastapi", "Postgres", "RAG", "rag"]
+
+    by_tag = list_notes(use_case=list_uc, group=None, tag="bm25")
+    assert [item.title for item in by_tag.items] == ["Hybrid Search"]
+    assert by_tag.groups == ["Backend", "Databases"]
+    assert by_tag.tags == ["API", "bm25", "fastapi", "Postgres", "RAG", "rag"]

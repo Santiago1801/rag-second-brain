@@ -1,10 +1,14 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
+import type { GroupCategory } from "../../shared/types/group";
 import type { IndexingStatus, Note } from "../../shared/types/note";
+import { DEFAULT_GROUP_NAME } from "../utils/metadataHelpers";
+import { GroupSelector } from "./GroupSelector";
 
 interface NoteListSidebarProps {
   notes: Note[];
   groups: string[];
+  groupCatalog: GroupCategory[];
   selectedGroup: string | null;
   activeNoteId: string | null;
   isNewDraft: boolean;
@@ -12,6 +16,7 @@ interface NoteListSidebarProps {
   isImporting: boolean;
   isReindexing: boolean;
   onSelectGroup: (group: string | null) => void;
+  onManageGroups?: () => void;
   onSelectNote: (note: Note) => void;
   onCreateNew: () => void;
   onImportFile: (file: File, groupName: string) => Promise<void>;
@@ -33,6 +38,7 @@ function statusClassName(status: IndexingStatus): string {
 export function NoteListSidebar({
   notes,
   groups,
+  groupCatalog,
   selectedGroup,
   activeNoteId,
   isNewDraft,
@@ -40,13 +46,26 @@ export function NoteListSidebar({
   isImporting,
   isReindexing,
   onSelectGroup,
+  onManageGroups,
   onSelectNote,
   onCreateNew,
   onImportFile,
   onReindexAll,
 }: NoteListSidebarProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [importGroup, setImportGroup] = useState<string>("");
+  const [importGroup, setImportGroup] = useState<string | null>(null);
+
+  const colorByGroupLower = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of groupCatalog) {
+      if (item.color) {
+        map.set(item.name.toLowerCase(), item.color);
+      }
+    }
+    return map;
+  }, [groupCatalog]);
+
+  const resolvedImportGroup = importGroup ?? selectedGroup ?? DEFAULT_GROUP_NAME;
 
   const handleFileSelected = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -54,8 +73,7 @@ export function NoteListSidebar({
     if (!file) {
       return;
     }
-    const targetGroup = importGroup.trim() || selectedGroup || "General";
-    await onImportFile(file, targetGroup);
+    await onImportFile(file, resolvedImportGroup);
   };
 
   return (
@@ -74,21 +92,17 @@ export function NoteListSidebar({
 
       <div className="import-box">
         <div className="import-box-row">
-          <input
-            type="text"
-            className="text-input import-group-input"
-            list="import-groups-datalist"
-            placeholder={`Group (${selectedGroup ?? "General"})`}
-            aria-label="Import destination group"
-            value={importGroup}
-            onChange={(event) => setImportGroup(event.target.value)}
+          <GroupSelector
+            value={resolvedImportGroup}
+            availableGroups={groups}
+            groupCatalog={groupCatalog}
             disabled={isImporting}
+            compact
+            placeholder={`Group (${selectedGroup ?? DEFAULT_GROUP_NAME})`}
+            ariaLabel="Import destination category"
+            onChange={(group) => setImportGroup(group)}
+            onManageGroups={onManageGroups}
           />
-          <datalist id="import-groups-datalist">
-            {groups.map((group) => (
-              <option key={group} value={group} />
-            ))}
-          </datalist>
         </div>
 
         <div className="import-box-actions">
@@ -119,7 +133,7 @@ export function NoteListSidebar({
         </div>
       </div>
 
-      <div className="group-filter-bar" role="group" aria-label="Filter notes by group">
+      <div className="group-filter-bar" role="group" aria-label="Filter notes by category">
         <button
           type="button"
           className={`filter-pill ${selectedGroup === null ? "filter-pill-active" : ""}`}
@@ -127,16 +141,37 @@ export function NoteListSidebar({
         >
           All
         </button>
-        {groups.map((group) => (
+        {groups.map((group) => {
+          const groupColor = colorByGroupLower.get(group.toLowerCase());
+          return (
+            <button
+              key={group}
+              type="button"
+              className={`filter-pill ${selectedGroup === group ? "filter-pill-active" : ""}`}
+              onClick={() => onSelectGroup(group)}
+            >
+              {groupColor ? (
+                <span
+                  className="group-color-dot group-color-dot-xs"
+                  style={{ backgroundColor: groupColor }}
+                  aria-hidden="true"
+                />
+              ) : null}
+              <span>{group}</span>
+            </button>
+          );
+        })}
+        {onManageGroups ? (
           <button
-            key={group}
             type="button"
-            className={`filter-pill ${selectedGroup === group ? "filter-pill-active" : ""}`}
-            onClick={() => onSelectGroup(group)}
+            className="filter-pill filter-pill-add"
+            onClick={onManageGroups}
+            title="Configure categories in Settings"
+            aria-label="Manage categories in Settings"
           >
-            {group}
+            Manage
           </button>
-        ))}
+        ) : null}
       </div>
 
       <div className="note-list">
@@ -159,6 +194,7 @@ export function NoteListSidebar({
         ) : (
           notes.map((note) => {
             const isSelected = !isNewDraft && activeNoteId === note.id;
+            const noteGroupColor = colorByGroupLower.get(note.group_name.toLowerCase());
             return (
               <button
                 key={note.id}
@@ -174,16 +210,33 @@ export function NoteListSidebar({
                 </div>
                 <div className="note-list-item-bottom">
                   <div className="note-list-chips">
-                    <span className="group-chip">{note.group_name}</span>
+                    <span className="group-chip">
+                      {noteGroupColor ? (
+                        <span
+                          className="group-color-dot group-color-dot-xs"
+                          style={{ backgroundColor: noteGroupColor }}
+                          aria-hidden="true"
+                        />
+                      ) : null}
+                      {note.group_name}
+                    </span>
                     {note.source_type === "import" && (
                       <span className="source-chip">import</span>
                     )}
                   </div>
                   {note.tags.length > 0 && (
-                    <span className="muted note-list-tags">
-                      {note.tags.slice(0, 2).map((t) => `#${t}`).join(" ")}
-                      {note.tags.length > 2 ? ` +${note.tags.length - 2}` : ""}
-                    </span>
+                    <div className="note-list-tags" aria-label="Note tags">
+                      {note.tags.slice(0, 3).map((tag) => (
+                        <span key={tag} className="note-tag-badge">
+                          #{tag}
+                        </span>
+                      ))}
+                      {note.tags.length > 3 && (
+                        <span className="note-tag-badge note-tag-badge-more">
+                          +{note.tags.length - 3}
+                        </span>
+                      )}
+                    </div>
                   )}
                 </div>
               </button>

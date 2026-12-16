@@ -282,3 +282,18 @@ class GraphSemanticEdgeModel(Base):
     )
     similarity: Mapped[float] = mapped_column(Float, nullable=False)
     computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class GroupModel(Base):
+    """Persisted catalog of document categories/groups managed from Settings."""
+
+    __tablename__ = "groups"
+    __table_args__ = (Index("ix_groups_is_default", "is_default"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
+    color: Mapped[str | None] = mapped_column(String(7), nullable=True)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { listGroups } from "../../shared/services/groupsService";
+import type { GroupCategory } from "../../shared/types/group";
 import type { Note } from "../../shared/types/note";
 import {
   createNote,
@@ -10,17 +12,28 @@ import {
   reindexAllDocuments,
   updateNote,
 } from "../services/notesService";
+import {
+  DEFAULT_GROUP_NAME,
+  dedupeNormalizedTags,
+  findCanonicalMatch,
+  mergeGroups,
+  mergeTags,
+  normalizeGroupName,
+  normalizeTagName,
+} from "../utils/metadataHelpers";
 
 export interface NoteDraft {
   title: string;
   groupName: string;
-  tagsInput: string;
+  tags: string[];
   content: string;
 }
 
 export interface NotesWorkspaceState {
   notes: Note[];
   groups: string[];
+  groupCatalog: GroupCategory[];
+  availableTags: string[];
   selectedGroup: string | null;
   activeNote: Note | null;
   isNewDraft: boolean;
@@ -37,8 +50,9 @@ export interface NotesWorkspaceState {
   selectNote: (note: Note) => void;
   startNewNote: () => void;
   setSelectedGroup: (group: string | null) => void;
+  registerTag: (rawTag: string) => string;
   updateDraft: (patch: Partial<NoteDraft>) => void;
-  saveNote: () => Promise<void>;
+  saveNote: (overrides?: { tags?: string[] }) => Promise<void>;
   deleteActiveNote: () => Promise<void>;
   importFile: (file: File, groupName: string) => Promise<void>;
   indexActiveNote: () => Promise<void>;
@@ -49,29 +63,16 @@ export interface NotesWorkspaceState {
 
 const EMPTY_DRAFT: NoteDraft = {
   title: "",
-  groupName: "General",
-  tagsInput: "",
+  groupName: DEFAULT_GROUP_NAME,
+  tags: [],
   content: "",
 };
-
-export function parseTagsInput(raw: string): string[] {
-  const seen = new Set<string>();
-  const tags: string[] = [];
-  for (const part of raw.split(",")) {
-    const cleaned = part.trim();
-    if (cleaned.length > 0 && !seen.has(cleaned)) {
-      seen.add(cleaned);
-      tags.push(cleaned);
-    }
-  }
-  return tags;
-}
 
 function noteToDraft(note: Note): NoteDraft {
   return {
     title: note.title,
     groupName: note.group_name,
-    tagsInput: note.tags.join(", "),
+    tags: [...note.tags],
     content: note.content,
   };
 }
@@ -93,7 +94,10 @@ export function useNotes(options?: UseNotesOptions): NotesWorkspaceState {
   const onExternalNoteConsumed = options?.onExternalNoteConsumed;
 
   const [notes, setNotes] = useState<Note[]>([]);
-  const [groups, setGroups] = useState<string[]>([]);
+  const [backendGroups, setBackendGroups] = useState<string[]>([]);
+  const [groupCatalog, setGroupCatalog] = useState<GroupCategory[]>([]);
+  const [backendTags, setBackendTags] = useState<string[]>([]);
+  const [sessionTags, setSessionTags] = useState<string[]>([]);
   const [selectedGroup, setSelectedGroupState] = useState<string | null>(null);
   const [activeNote, setActiveNote] = useState<Note | null>(null);
   const [isNewDraft, setIsNewDraft] = useState<boolean>(true);
@@ -109,6 +113,19 @@ export function useNotes(options?: UseNotesOptions): NotesWorkspaceState {
 
   const pendingPreferredNoteIdRef = useRef<string | null>(externalSelectedNoteId);
 
+  const groups = useMemo(
+    () =>
+      groupCatalog.length > 0
+        ? groupCatalog.map((item) => item.name)
+        : mergeGroups(backendGroups, []),
+    [backendGroups, groupCatalog],
+  );
+
+  const availableTags = useMemo(
+    () => mergeTags(backendTags, sessionTags, draft.tags),
+    [backendTags, sessionTags, draft.tags],
+  );
+
   const loadNotes = useCallback(
     async (
       groupFilter: string | null,
@@ -117,9 +134,20 @@ export function useNotes(options?: UseNotesOptions): NotesWorkspaceState {
       setIsLoading(true);
       setError(null);
       try {
-        const response = await listNotes({ group: groupFilter }, loadOptions?.signal);
+        const [response, catalogResp] = await Promise.all([
+          listNotes({ group: groupFilter }, loadOptions?.signal),
+          listGroups(loadOptions?.signal).catch(() => null),
+        ]);
         setNotes(response.items);
-        setGroups(response.groups);
+        setBackendGroups(response.groups);
+        if (catalogResp) {
+          setGroupCatalog(catalogResp.items);
+        }
+        const resolvedTags =
+          response.tags !== undefined
+            ? response.tags
+            : response.items.flatMap((item) => item.tags);
+        setBackendTags(resolvedTags);
 
         if (loadOptions?.keepNewDraft) {
           return;
@@ -146,7 +174,7 @@ export function useNotes(options?: UseNotesOptions): NotesWorkspaceState {
           setIsNewDraft(true);
           setDraft({
             ...EMPTY_DRAFT,
-            groupName: groupFilter ?? "General",
+            groupName: groupFilter ?? DEFAULT_GROUP_NAME,
           });
         }
       } catch (err) {
@@ -198,14 +226,16 @@ export function useNotes(options?: UseNotesOptions): NotesWorkspaceState {
   }, [externalSelectedNoteId, isLoading, loadNotes, notes, onExternalNoteConsumed, selectedGroup]);
 
   const isDirty = useMemo(() => {
-    const normalizedGroup = draft.groupName.trim() || "General";
-    const normalizedTags = parseTagsInput(draft.tagsInput);
+    const normalizedGroup = normalizeGroupName(draft.groupName) || DEFAULT_GROUP_NAME;
+    const normalizedTags = dedupeNormalizedTags(draft.tags);
 
     if (isNewDraft || activeNote === null) {
+      const defaultDraftGroup = selectedGroup ?? DEFAULT_GROUP_NAME;
       return (
         draft.title.trim().length > 0 ||
         draft.content.trim().length > 0 ||
-        normalizedTags.length > 0
+        normalizedTags.length > 0 ||
+        normalizedGroup !== defaultDraftGroup
       );
     }
 
@@ -215,7 +245,7 @@ export function useNotes(options?: UseNotesOptions): NotesWorkspaceState {
       !sameStringArray(normalizedTags, activeNote.tags) ||
       draft.content !== activeNote.content
     );
-  }, [activeNote, draft, isNewDraft]);
+  }, [activeNote, draft, isNewDraft, selectedGroup]);
 
   const selectNote = useCallback((note: Note) => {
     setActiveNote(note);
@@ -230,7 +260,7 @@ export function useNotes(options?: UseNotesOptions): NotesWorkspaceState {
     setIsNewDraft(true);
     setDraft({
       ...EMPTY_DRAFT,
-      groupName: selectedGroup ?? "General",
+      groupName: selectedGroup ?? DEFAULT_GROUP_NAME,
     });
     setError(null);
     setFeedback(null);
@@ -241,62 +271,88 @@ export function useNotes(options?: UseNotesOptions): NotesWorkspaceState {
     setFeedback(null);
   }, []);
 
+  const registerTag = useCallback(
+    (rawTag: string): string => {
+      const normalized = normalizeTagName(rawTag);
+      if (!normalized) {
+        return "";
+      }
+
+      const existing = findCanonicalMatch(availableTags, normalized);
+      if (existing) {
+        return existing;
+      }
+
+      setSessionTags((current) => {
+        if (findCanonicalMatch(current, normalized)) {
+          return current;
+        }
+        return [...current, normalized];
+      });
+      return normalized;
+    },
+    [availableTags],
+  );
+
   const updateDraft = useCallback((patch: Partial<NoteDraft>) => {
     setDraft((current) => ({ ...current, ...patch }));
   }, []);
 
-  const saveNote = useCallback(async () => {
-    const cleanedTitle = draft.title.trim();
-    if (cleanedTitle.length === 0) {
-      setError("Note title cannot be empty.");
-      return;
-    }
-
-    const cleanedGroup = draft.groupName.trim() || "General";
-    const cleanedTags = parseTagsInput(draft.tagsInput);
-
-    setIsSaving(true);
-    setError(null);
-    setFeedback(null);
-
-    try {
-      let saved: Note;
-      if (isNewDraft || activeNote === null) {
-        saved = await createNote({
-          title: cleanedTitle,
-          group_name: cleanedGroup,
-          tags: cleanedTags,
-          content: draft.content,
-        });
-      } else {
-        saved = await updateNote(activeNote.id, {
-          title: cleanedTitle,
-          group_name: cleanedGroup,
-          tags: cleanedTags,
-          content: draft.content,
-        });
+  const saveNote = useCallback(
+    async (overrides?: { tags?: string[] }) => {
+      const cleanedTitle = draft.title.trim();
+      if (cleanedTitle.length === 0) {
+        setError("Note title cannot be empty.");
+        return;
       }
 
-      setActiveNote(saved);
-      setIsNewDraft(false);
-      setDraft(noteToDraft(saved));
+      const cleanedGroup = normalizeGroupName(draft.groupName) || DEFAULT_GROUP_NAME;
+      const cleanedTags = dedupeNormalizedTags(overrides?.tags ?? draft.tags);
 
-      const nextGroupFilter =
-        selectedGroup !== null && selectedGroup !== saved.group_name ? null : selectedGroup;
-      if (nextGroupFilter !== selectedGroup) {
-        pendingPreferredNoteIdRef.current = saved.id;
-        setSelectedGroupState(nextGroupFilter);
-      } else {
-        await loadNotes(nextGroupFilter, { preferredNoteId: saved.id });
+      setIsSaving(true);
+      setError(null);
+      setFeedback(null);
+
+      try {
+        let saved: Note;
+        if (isNewDraft || activeNote === null) {
+          saved = await createNote({
+            title: cleanedTitle,
+            group_name: cleanedGroup,
+            tags: cleanedTags,
+            content: draft.content,
+          });
+        } else {
+          saved = await updateNote(activeNote.id, {
+            title: cleanedTitle,
+            group_name: cleanedGroup,
+            tags: cleanedTags,
+            content: draft.content,
+          });
+        }
+
+        setActiveNote(saved);
+        setIsNewDraft(false);
+        setDraft(noteToDraft(saved));
+
+        const nextGroupFilter =
+          selectedGroup !== null && selectedGroup !== saved.group_name ? null : selectedGroup;
+        if (nextGroupFilter !== selectedGroup) {
+          pendingPreferredNoteIdRef.current = saved.id;
+          setSelectedGroupState(nextGroupFilter);
+        } else {
+          await loadNotes(nextGroupFilter, { preferredNoteId: saved.id });
+        }
+        setFeedback(`Saved to data/${saved.file_path}`);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Failed to save note.";
+        setError(message);
+      } finally {
+        setIsSaving(false);
       }
-      setFeedback(`Saved to data/${saved.file_path}`);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to save note.";
-      setError(message);
-    } finally {
-      setIsSaving(false);
-    }
-  }, [activeNote, draft, isNewDraft, loadNotes, selectedGroup]);
+    },
+    [activeNote, draft, isNewDraft, loadNotes, selectedGroup],
+  );
 
   const deleteActiveNote = useCallback(async () => {
     if (activeNote === null) {
@@ -329,7 +385,7 @@ export function useNotes(options?: UseNotesOptions): NotesWorkspaceState {
       try {
         const result = await importDocument({
           file,
-          groupName: groupName.trim() || "General",
+          groupName: normalizeGroupName(groupName) || DEFAULT_GROUP_NAME,
           autoIndex: true,
         });
 
@@ -429,6 +485,8 @@ export function useNotes(options?: UseNotesOptions): NotesWorkspaceState {
   return {
     notes,
     groups,
+    groupCatalog,
+    availableTags,
     selectedGroup,
     activeNote,
     isNewDraft,
@@ -445,6 +503,7 @@ export function useNotes(options?: UseNotesOptions): NotesWorkspaceState {
     selectNote,
     startNewNote,
     setSelectedGroup,
+    registerTag,
     updateDraft,
     saveNote,
     deleteActiveNote,

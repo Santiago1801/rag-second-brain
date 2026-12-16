@@ -1,8 +1,10 @@
 import { AIProviderSettingsPanel } from "./components/AIProviderSettingsPanel";
 import { BackupRestorePanel } from "./components/BackupRestorePanel";
+import { GroupSettingsPanel } from "./components/GroupSettingsPanel";
 import { SystemStatusPanel } from "./components/SystemStatusPanel";
 import { useAISettings } from "./hooks/useAISettings";
 import { useBackup } from "./hooks/useBackup";
+import { useGroupsSettings } from "./hooks/useGroupsSettings";
 import type { SystemStatusState } from "./hooks/useSystemStatus";
 
 export interface SettingsWorkspaceProps {
@@ -11,8 +13,12 @@ export interface SettingsWorkspaceProps {
 }
 
 export function SettingsWorkspace({ apiBaseUrl, status }: SettingsWorkspaceProps) {
+  const groupsSettings = useGroupsSettings();
   const aiSettings = useAISettings(status.refresh);
-  const backup = useBackup(status.refresh);
+  const backup = useBackup(() => {
+    status.refresh();
+    groupsSettings.reload();
+  });
 
   return (
     <div className="settings-workspace">
@@ -24,6 +30,19 @@ export function SettingsWorkspace({ apiBaseUrl, status }: SettingsWorkspaceProps
         error={status.error}
         lastCheckedAt={status.lastCheckedAt}
         onRefresh={status.refresh}
+      />
+
+      <GroupSettingsPanel
+        groups={groupsSettings.groups}
+        isLoading={groupsSettings.isLoading}
+        isCreating={groupsSettings.isCreating}
+        updatingId={groupsSettings.updatingId}
+        deletingId={groupsSettings.deletingId}
+        error={groupsSettings.error}
+        successMessage={groupsSettings.successMessage}
+        onCreate={groupsSettings.createCategory}
+        onUpdate={groupsSettings.updateCategory}
+        onDelete={groupsSettings.deleteCategory}
       />
 
       <AIProviderSettingsPanel

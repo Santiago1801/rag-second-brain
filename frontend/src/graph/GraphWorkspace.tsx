@@ -69,6 +69,7 @@ export function GraphWorkspace({
           nodes={state.graph?.nodes ?? []}
           edges={state.graph?.edges ?? []}
           groups={state.graph?.groups ?? []}
+          groupColors={state.groupColors}
           selectedNodeId={state.selectedNodeId}
           onSelectNode={state.setSelectedNodeId}
         />
@@ -77,6 +78,7 @@ export function GraphWorkspace({
           selectedNode={state.selectedNode}
           allNodes={state.graph?.nodes ?? []}
           allEdges={state.graph?.edges ?? []}
+          groupColors={state.groupColors}
           onSelectNode={state.setSelectedNodeId}
           onOpenDocument={onOpenDocument}
           onStartStudy={onStartStudyFromGraph}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
+import { listGroups } from "../../shared/services/groupsService";
 import type { GraphQueryFilters, KnowledgeGraph } from "../../shared/types/graph";
 import { fetchKnowledgeGraph, rebuildSemanticGraph } from "../services/graphService";
 
@@ -22,6 +23,7 @@ function getErrorMessage(error: unknown, fallback: string): string {
 
 export function useKnowledgeGraph() {
   const [graph, setGraph] = useState<KnowledgeGraph | null>(null);
+  const [groupColors, setGroupColors] = useState<Record<string, string>>({});
   const [filters, setFilters] = useState<GraphQueryFilters>(DEFAULT_FILTERS);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -29,6 +31,24 @@ export function useKnowledgeGraph() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [refreshNonce, setRefreshNonce] = useState<number>(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void listGroups(controller.signal)
+      .then((response) => {
+        const nextColors: Record<string, string> = {};
+        for (const item of response.items) {
+          if (item.color) {
+            nextColors[item.name.trim().toLowerCase()] = item.color;
+          }
+        }
+        setGroupColors(nextColors);
+      })
+      .catch(() => {
+        // Fall back to deterministic group color palette if catalog request fails.
+      });
+    return () => controller.abort();
+  }, [refreshNonce]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -119,6 +139,7 @@ export function useKnowledgeGraph() {
 
   return {
     graph,
+    groupColors,
     filters,
     selectedNodeId,
     selectedNode,

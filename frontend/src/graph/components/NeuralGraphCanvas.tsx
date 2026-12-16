@@ -33,6 +33,7 @@ interface NeuralGraphCanvasProps {
   nodes: ReadonlyArray<GraphNode>;
   edges: ReadonlyArray<GraphEdge>;
   groups: ReadonlyArray<string>;
+  groupColors?: Readonly<Record<string, string>>;
   selectedNodeId: string | null;
   onSelectNode: (nodeId: string | null) => void;
 }
@@ -77,6 +78,7 @@ export function NeuralGraphCanvas({
   nodes,
   edges,
   groups,
+  groupColors,
   selectedNodeId,
   onSelectNode,
 }: NeuralGraphCanvasProps) {
@@ -176,8 +178,8 @@ export function NeuralGraphCanvas({
   const visibleGroups = useMemo(() => {
     const used = new Set(nodes.map((node) => node.group_name));
     const ordered = groups.filter((group) => used.has(group));
-    return buildGroupColorEntries(ordered);
-  }, [groups, nodes]);
+    return buildGroupColorEntries(ordered, groupColors);
+  }, [groupColors, groups, nodes]);
 
   const handleFitView = useCallback(() => {
     graphRef.current?.zoomToFit(350, 48);
@@ -216,7 +218,7 @@ export function NeuralGraphCanvas({
       const y = node.y ?? 0;
       const nodeId = typeof node.id === "string" ? node.id : "";
       const radius = computeNodeRadius(node.connection_count);
-      const color = getGroupColor(node.group_name);
+      const color = getGroupColor(node.group_name, groupColors);
       const isSelected = nodeId === selectedNodeId;
       const isHovered = nodeId === hoveredNodeId;
       const isDimmed = Boolean(activeFocusId) && !neighborIds.has(nodeId);
@@ -269,7 +271,7 @@ export function NeuralGraphCanvas({
 
       ctx.restore();
     },
-    [activeFocusId, hoveredNodeId, neighborIds, nodes.length, selectedNodeId],
+    [activeFocusId, groupColors, hoveredNodeId, neighborIds, nodes.length, selectedNodeId],
   );
 
   const paintNodePointerArea = useCallback(

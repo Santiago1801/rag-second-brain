@@ -81,6 +81,7 @@ export function App() {
           <NotesWorkspace
             externalSelectedNoteId={targetNoteId}
             onExternalNoteConsumed={handleExternalNoteConsumed}
+            onOpenSettings={() => setActiveModule("settings")}
           />
         )}
         {activeModule === "chat" && <ChatWorkspace onOpenDocument={handleOpenDocument} />}

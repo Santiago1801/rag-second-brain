@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from rag_brain.domain.entities.graph import (
     DocumentVectorProfile,
     GraphEdge,
@@ -10,6 +12,7 @@ from rag_brain.domain.entities.graph import (
 )
 from rag_brain.domain.entities.note import IndexingStatus
 from rag_brain.domain.ports.graph_ports import DocumentVectorReadPort, SemanticEdgeCachePort
+from rag_brain.domain.ports.group_port import GroupRepositoryPort
 from rag_brain.domain.ports.note_ports import NoteRepositoryPort
 from rag_brain.domain.services.graph_builder import (
     assemble_knowledge_graph,
@@ -77,10 +80,12 @@ class GetKnowledgeGraphUseCase:
         note_repository: NoteRepositoryPort,
         vector_read_port: DocumentVectorReadPort,
         semantic_cache_port: SemanticEdgeCachePort,
+        group_repository: GroupRepositoryPort | None = None,
     ) -> None:
         self._note_repository = note_repository
         self._vector_read_port = vector_read_port
         self._semantic_cache_port = semantic_cache_port
+        self._group_repository = group_repository
 
     def execute(
         self,
@@ -126,7 +131,7 @@ class GetKnowledgeGraphUseCase:
                             min_similarity=semantic_threshold
                         )
 
-        return assemble_knowledge_graph(
+        graph = assemble_knowledge_graph(
             documents,
             explicit_edges,
             semantic_edges,
@@ -137,3 +142,22 @@ class GetKnowledgeGraphUseCase:
             include_explicit=include_explicit,
             include_semantic=include_semantic,
         )
+
+        if self._group_repository is None:
+            return graph
+
+        self._group_repository.ensure_default_group()
+        ordered_groups: list[str] = []
+        seen_lower: set[str] = set()
+        for item in self._group_repository.list_all_with_counts():
+            key = item.group.name.casefold()
+            if key not in seen_lower:
+                seen_lower.add(key)
+                ordered_groups.append(item.group.name)
+        for existing_group in graph.groups:
+            key = existing_group.casefold()
+            if key not in seen_lower:
+                seen_lower.add(key)
+                ordered_groups.append(existing_group)
+
+        return replace(graph, groups=tuple(ordered_groups))

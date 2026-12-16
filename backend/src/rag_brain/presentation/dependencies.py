@@ -25,6 +25,12 @@ from rag_brain.application.use_cases.graph import (
     GetKnowledgeGraphUseCase,
     RebuildSemanticGraphCacheUseCase,
 )
+from rag_brain.application.use_cases.groups import (
+    CreateGroupUseCase,
+    DeleteGroupUseCase,
+    ListGroupsUseCase,
+    UpdateGroupUseCase,
+)
 from rag_brain.application.use_cases.ingestion import (
     ImportDocumentUseCase,
     IndexDocumentUseCase,
@@ -74,6 +80,7 @@ from rag_brain.infrastructure.db.postgres_backup_repository import PostgresBacku
 from rag_brain.infrastructure.db.postgres_chat_repository import PostgresChatRepository
 from rag_brain.infrastructure.db.postgres_chunk_repository import PostgresChunkRepository
 from rag_brain.infrastructure.db.postgres_graph_repository import PostgresGraphRepository
+from rag_brain.infrastructure.db.postgres_group_repository import PostgresGroupRepository
 from rag_brain.infrastructure.db.postgres_health import PostgresHealthAdapter
 from rag_brain.infrastructure.db.postgres_learning_repository import (
     PostgresFlashcardRepository,
@@ -107,6 +114,11 @@ def _get_session_factory(database_url: str) -> sessionmaker[Session]:
 @lru_cache(maxsize=1)
 def _get_note_repository(database_url: str) -> PostgresNoteRepository:
     return PostgresNoteRepository(session_factory=_get_session_factory(database_url))
+
+
+@lru_cache(maxsize=1)
+def _get_group_repository(database_url: str) -> PostgresGroupRepository:
+    return PostgresGroupRepository(session_factory=_get_session_factory(database_url))
 
 
 @lru_cache(maxsize=1)
@@ -212,6 +224,46 @@ def get_check_ai_provider_use_case(
     )
 
 
+def get_list_groups_use_case(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ListGroupsUseCase:
+    """Assemble ListGroupsUseCase with PostgreSQL group repository."""
+    return ListGroupsUseCase(
+        group_repository=_get_group_repository(settings.database_url),
+    )
+
+
+def get_create_group_use_case(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> CreateGroupUseCase:
+    """Assemble CreateGroupUseCase with PostgreSQL group repository."""
+    return CreateGroupUseCase(
+        group_repository=_get_group_repository(settings.database_url),
+    )
+
+
+def get_update_group_use_case(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> UpdateGroupUseCase:
+    """Assemble UpdateGroupUseCase with group, note, and local Markdown storage ports."""
+    return UpdateGroupUseCase(
+        group_repository=_get_group_repository(settings.database_url),
+        note_repository=_get_note_repository(settings.database_url),
+        file_storage=_get_note_file_storage(settings.data_dir),
+    )
+
+
+def get_delete_group_use_case(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> DeleteGroupUseCase:
+    """Assemble DeleteGroupUseCase with group, note, and local Markdown storage ports."""
+    return DeleteGroupUseCase(
+        group_repository=_get_group_repository(settings.database_url),
+        note_repository=_get_note_repository(settings.database_url),
+        file_storage=_get_note_file_storage(settings.data_dir),
+    )
+
+
 def get_create_note_use_case(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> CreateNoteUseCase:
@@ -219,6 +271,7 @@ def get_create_note_use_case(
     return CreateNoteUseCase(
         repository=_get_note_repository(settings.database_url),
         file_storage=_get_note_file_storage(settings.data_dir),
+        group_repository=_get_group_repository(settings.database_url),
     )
 
 
@@ -228,6 +281,7 @@ def get_list_notes_use_case(
     """Assemble ListNotesUseCase with PostgreSQL repository."""
     return ListNotesUseCase(
         repository=_get_note_repository(settings.database_url),
+        group_repository=_get_group_repository(settings.database_url),
     )
 
 
@@ -247,6 +301,7 @@ def get_update_note_use_case(
     return UpdateNoteUseCase(
         repository=_get_note_repository(settings.database_url),
         file_storage=_get_note_file_storage(settings.data_dir),
+        group_repository=_get_group_repository(settings.database_url),
     )
 
 
@@ -287,6 +342,7 @@ def get_import_document_use_case(
         import_storage=_get_import_file_storage(settings.data_dir),
         note_repository=_get_note_repository(settings.database_url),
         index_use_case=index_use_case,
+        group_repository=_get_group_repository(settings.database_url),
     )
 
 
@@ -516,6 +572,7 @@ def get_knowledge_graph_use_case(
         note_repository=_get_note_repository(settings.database_url),
         vector_read_port=graph_repo,
         semantic_cache_port=graph_repo,
+        group_repository=_get_group_repository(settings.database_url),
     )
 
 

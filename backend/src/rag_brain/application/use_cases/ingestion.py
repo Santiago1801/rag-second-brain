@@ -7,6 +7,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
 
+from rag_brain.application.use_cases.groups import resolve_catalog_group_name
 from rag_brain.domain.entities.chunk import DocumentChunk
 from rag_brain.domain.entities.note import DocumentSourceType, IndexingStatus, Note
 from rag_brain.domain.exceptions import (
@@ -19,6 +20,7 @@ from rag_brain.domain.exceptions import (
     UnsupportedFileFormatError,
 )
 from rag_brain.domain.ports.ai_ports import EmbeddingPort
+from rag_brain.domain.ports.group_port import GroupRepositoryPort
 from rag_brain.domain.ports.note_ports import NoteRepositoryPort
 from rag_brain.domain.ports.rag_ports import (
     ChunkRepositoryPort,
@@ -185,11 +187,13 @@ class ImportDocumentUseCase:
         import_storage: ImportedFileStoragePort,
         note_repository: NoteRepositoryPort,
         index_use_case: IndexDocumentUseCase,
+        group_repository: GroupRepositoryPort | None = None,
     ) -> None:
         self._parser = parser
         self._import_storage = import_storage
         self._note_repository = note_repository
         self._index_use_case = index_use_case
+        self._group_repository = group_repository
 
     def execute(
         self,
@@ -200,6 +204,7 @@ class ImportDocumentUseCase:
         tags: Iterable[str] = (),
         auto_index: bool = True,
     ) -> ImportDocumentResult:
+        resolved_group = resolve_catalog_group_name(group_name, self._group_repository)
         extension = _extract_extension(filename)
         supported = self._parser.supported_extensions()
         if extension not in supported:
@@ -219,7 +224,7 @@ class ImportDocumentUseCase:
             title=title,
             content=extracted_text,
             file_path=relative_path,
-            group_name=group_name,
+            group_name=resolved_group,
             tags=tags,
         )
 

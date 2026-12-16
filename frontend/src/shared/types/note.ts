@@ -35,4 +35,5 @@ export interface UpdateNoteInput {
 export interface NoteListResponse {
   items: Note[];
   groups: string[];
+  tags?: string[];
 }

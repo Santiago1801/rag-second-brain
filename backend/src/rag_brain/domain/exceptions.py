@@ -132,3 +132,27 @@ class InsufficientStudyMaterialError(DomainError):
 
 class InvalidBackupArchiveError(DomainError):
     """Raised when a backup ZIP archive is malformed, incomplete, or unsafe."""
+
+
+class GroupNotFoundError(DomainError):
+    """Raised when a requested category/group does not exist."""
+
+    def __init__(self, group_id: str) -> None:
+        self.group_id = group_id
+        super().__init__(f"Group '{group_id}' was not found.")
+
+
+class GroupAlreadyExistsError(DomainError):
+    """Raised when creating or renaming a group conflicts with an existing group name."""
+
+    def __init__(self, group_name: str) -> None:
+        self.group_name = group_name
+        super().__init__(f"Group '{group_name}' already exists.")
+
+
+class InvalidGroupError(DomainError):
+    """Raised when group attributes or group references violate domain invariants."""
+
+
+class ProtectedGroupError(DomainError):
+    """Raised when attempting to rename or delete a protected system group (e.g. 'General')."""

@@ -31,6 +31,7 @@ MANIFEST_ENTRY = "manifest.json"
 DATABASE_ENTRY = "database.json"
 ALLOWED_USER_PREFIXES = ("notes", "imports")
 EXPECTED_TABLES = (
+    "groups",
     "documents",
     "chat_conversations",
     "chat_messages",

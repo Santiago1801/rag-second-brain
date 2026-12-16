@@ -1,16 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 
+import type { GroupCategory } from "../../shared/types/group";
 import type { IndexingStatus, Note } from "../../shared/types/note";
 import type { NoteDraft } from "../hooks/useNotes";
 import { applyMarkdownSnippet, type MarkdownAction } from "../utils/markdownInsert";
+import { GroupSelector } from "./GroupSelector";
 import { MarkdownPreview } from "./MarkdownPreview";
 import { type EditorViewMode, MarkdownToolbar } from "./MarkdownToolbar";
+import { TagSelector, type TagSelectorHandle } from "./TagSelector";
 
 interface NoteEditorPanelProps {
   activeNote: Note | null;
   isNewDraft: boolean;
   draft: NoteDraft;
   availableGroups: string[];
+  groupCatalog: GroupCategory[];
+  availableTags: string[];
   isDirty: boolean;
   isSaving: boolean;
   isDeleting: boolean;
@@ -18,7 +23,9 @@ interface NoteEditorPanelProps {
   error: string | null;
   feedback: string | null;
   onUpdateDraft: (patch: Partial<NoteDraft>) => void;
-  onSave: () => Promise<void>;
+  onManageGroups?: () => void;
+  onRegisterTag: (tag: string) => void;
+  onSave: (overrides?: { tags?: string[] }) => Promise<void>;
   onIndex: () => Promise<void>;
   onDelete: () => Promise<void>;
   onDismissBanner: () => void;
@@ -41,6 +48,8 @@ export function NoteEditorPanel({
   isNewDraft,
   draft,
   availableGroups,
+  groupCatalog,
+  availableTags,
   isDirty,
   isSaving,
   isDeleting,
@@ -48,6 +57,8 @@ export function NoteEditorPanel({
   error,
   feedback,
   onUpdateDraft,
+  onManageGroups,
+  onRegisterTag,
   onSave,
   onIndex,
   onDelete,
@@ -56,6 +67,7 @@ export function NoteEditorPanel({
   const [viewMode, setViewMode] = useState<EditorViewMode>("split");
   const [confirmDelete, setConfirmDelete] = useState<boolean>(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const tagSelectorRef = useRef<TagSelectorHandle | null>(null);
 
   useEffect(() => {
     setConfirmDelete(false);
@@ -78,17 +90,23 @@ export function NoteEditorPanel({
     });
   };
 
+  const busy = isSaving || isDeleting || isIndexing;
+  const canSave = !busy && draft.title.trim().length > 0;
+
+  const triggerSave = () => {
+    const flushedTags = tagSelectorRef.current?.flushPendingTag() ?? undefined;
+    void onSave(flushedTags ? { tags: flushedTags } : undefined);
+  };
+
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
       event.preventDefault();
-      if (!isSaving && draft.title.trim().length > 0) {
-        void onSave();
+      if (!busy && draft.title.trim().length > 0) {
+        triggerSave();
       }
     }
   };
 
-  const busy = isSaving || isDeleting || isIndexing;
-  const canSave = !busy && draft.title.trim().length > 0;
   const showEditor = viewMode === "edit" || viewMode === "split";
   const showPreview = viewMode === "preview" || viewMode === "split";
 
@@ -195,7 +213,7 @@ export function NoteEditorPanel({
             type="button"
             className="btn-primary"
             disabled={!canSave}
-            onClick={() => void onSave()}
+            onClick={triggerSave}
           >
             {isSaving ? "Saving..." : isNewDraft ? "Create Note" : "Save Note"}
           </button>
@@ -214,33 +232,30 @@ export function NoteEditorPanel({
           />
         </label>
 
-        <label className="field-group">
+        <div className="field-group">
           <span className="field-label">Group</span>
-          <input
-            type="text"
-            list="note-groups-datalist"
-            className="text-input"
-            placeholder="General"
+          <GroupSelector
             value={draft.groupName}
-            onChange={(event) => onUpdateDraft({ groupName: event.target.value })}
+            availableGroups={availableGroups}
+            groupCatalog={groupCatalog}
+            disabled={busy}
+            ariaLabel="Note category"
+            onChange={(groupName) => onUpdateDraft({ groupName })}
+            onManageGroups={onManageGroups}
           />
-          <datalist id="note-groups-datalist">
-            {availableGroups.map((group) => (
-              <option key={group} value={group} />
-            ))}
-          </datalist>
-        </label>
+        </div>
 
-        <label className="field-group">
-          <span className="field-label">Tags (comma-separated)</span>
-          <input
-            type="text"
-            className="text-input"
-            placeholder="rag, postgres, study"
-            value={draft.tagsInput}
-            onChange={(event) => onUpdateDraft({ tagsInput: event.target.value })}
+        <div className="field-group field-tags">
+          <span className="field-label">Tags</span>
+          <TagSelector
+            ref={tagSelectorRef}
+            selectedTags={draft.tags}
+            availableTags={availableTags}
+            disabled={busy}
+            onChange={(nextTags) => onUpdateDraft({ tags: nextTags })}
+            onCreateTag={onRegisterTag}
           />
-        </label>
+        </div>
       </div>
 
       {activeNote && !isNewDraft && activeNote.wikilinks.length > 0 && (

@@ -65,7 +65,8 @@ class NoteResponse(BaseModel):
 
 
 class NoteListResponse(BaseModel):
-    """Collection of notes alongside all distinct groups for sidebar filtering."""
+    """Collection of notes alongside all distinct groups and tags for filtering and selectors."""
 
     items: list[NoteResponse]
     groups: list[str]
+    tags: list[str] = Field(default_factory=list)

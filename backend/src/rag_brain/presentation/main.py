@@ -15,10 +15,14 @@ from rag_brain.domain.exceptions import (
     EmbeddingModelMismatchError,
     EmptyDocumentContentError,
     FlashcardNotFoundError,
+    GroupAlreadyExistsError,
+    GroupNotFoundError,
     InsufficientStudyMaterialError,
     InvalidBackupArchiveError,
+    InvalidGroupError,
     InvalidNoteError,
     NoteNotFoundError,
+    ProtectedGroupError,
     ProviderConnectionError,
     QuizNotFoundError,
     StructuredGenerationError,
@@ -30,6 +34,7 @@ from rag_brain.presentation.routers.backup import router as backup_router
 from rag_brain.presentation.routers.chat import router as chat_router
 from rag_brain.presentation.routers.documents import router as documents_router
 from rag_brain.presentation.routers.graph import router as graph_router
+from rag_brain.presentation.routers.groups import router as groups_router
 from rag_brain.presentation.routers.health import router as health_router
 from rag_brain.presentation.routers.learning import router as learning_router
 from rag_brain.presentation.routers.notes import router as notes_router
@@ -153,6 +158,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> JSONResponse:
         return JSONResponse(status_code=422, content={"detail": str(exc)})
 
+    @app.exception_handler(GroupNotFoundError)
+    async def handle_group_not_found_error(
+        _request: Request,
+        exc: GroupNotFoundError,
+    ) -> JSONResponse:
+        return JSONResponse(status_code=404, content={"detail": str(exc)})
+
+    @app.exception_handler(GroupAlreadyExistsError)
+    async def handle_group_already_exists_error(
+        _request: Request,
+        exc: GroupAlreadyExistsError,
+    ) -> JSONResponse:
+        return JSONResponse(status_code=409, content={"detail": str(exc)})
+
+    @app.exception_handler(InvalidGroupError)
+    async def handle_invalid_group_error(
+        _request: Request,
+        exc: InvalidGroupError,
+    ) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+    @app.exception_handler(ProtectedGroupError)
+    async def handle_protected_group_error(
+        _request: Request,
+        exc: ProtectedGroupError,
+    ) -> JSONResponse:
+        return JSONResponse(status_code=409, content={"detail": str(exc)})
+
     @app.exception_handler(InvalidBackupArchiveError)
     async def handle_invalid_backup_archive_error(
         _request: Request,
@@ -168,6 +201,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse(status_code=400, content={"detail": str(exc)})
 
     app.include_router(health_router)
+    app.include_router(groups_router)
     app.include_router(notes_router)
     app.include_router(documents_router)
     app.include_router(chat_router)

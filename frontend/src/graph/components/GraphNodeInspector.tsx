@@ -10,6 +10,7 @@ interface GraphNodeInspectorProps {
   selectedNode: GraphNode | null;
   allNodes: ReadonlyArray<GraphNode>;
   allEdges: ReadonlyArray<GraphEdge>;
+  groupColors?: Readonly<Record<string, string>>;
   onSelectNode: (nodeId: string | null) => void;
   onOpenDocument: (documentId: string) => void;
   onStartStudy: (documentIds: string[]) => void;
@@ -32,6 +33,7 @@ export function GraphNodeInspector({
   selectedNode,
   allNodes,
   allEdges,
+  groupColors,
   onSelectNode,
   onOpenDocument,
   onStartStudy,
@@ -100,7 +102,7 @@ export function GraphNodeInspector({
   semanticConnections.sort((a, b) => b.edge.weight - a.edge.weight);
 
   const clusterIds = [selectedNode.id, ...Array.from(connectedNeighborIds)];
-  const groupColor = getGroupColor(selectedNode.group_name);
+  const groupColor = getGroupColor(selectedNode.group_name, groupColors);
 
   return (
     <aside className="graph-inspector" aria-label="Selected node details">
@@ -192,7 +194,7 @@ export function GraphNodeInspector({
                   <span className="graph-connection-main">
                     <span
                       className="graph-color-dot"
-                      style={{ backgroundColor: getGroupColor(neighbor.group_name) }}
+                      style={{ backgroundColor: getGroupColor(neighbor.group_name, groupColors) }}
                     />
                     <span className="graph-connection-title">{neighbor.title}</span>
                   </span>
@@ -225,7 +227,7 @@ export function GraphNodeInspector({
                   <span className="graph-connection-main">
                     <span
                       className="graph-color-dot"
-                      style={{ backgroundColor: getGroupColor(neighbor.group_name) }}
+                      style={{ backgroundColor: getGroupColor(neighbor.group_name, groupColors) }}
                     />
                     <span className="graph-connection-title">{neighbor.title}</span>
                   </span>

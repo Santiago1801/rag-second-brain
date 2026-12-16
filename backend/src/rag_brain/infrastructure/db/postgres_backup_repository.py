@@ -2,13 +2,23 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from rag_brain.domain.exceptions import InvalidBackupArchiveError
+from rag_brain.domain.entities.group import (
+    DEFAULT_GROUP_COLOR,
+    DEFAULT_GROUP_DESCRIPTION,
+    DEFAULT_GROUP_ID,
+    DEFAULT_GROUP_NAME,
+    normalize_group_color,
+    normalize_group_description,
+    normalize_group_name,
+)
+from rag_brain.domain.exceptions import InvalidBackupArchiveError, InvalidGroupError
 from rag_brain.infrastructure.db.models import (
     ChatConversationModel,
     ChatMessageModel,
@@ -17,6 +27,7 @@ from rag_brain.infrastructure.db.models import (
     FlashcardModel,
     FlashcardReviewLogModel,
     GraphSemanticEdgeModel,
+    GroupModel,
     QuizAttemptModel,
     QuizSessionModel,
     StudyDeckModel,
@@ -70,6 +81,13 @@ class PostgresBackupRepository:
     def export_logical_snapshot(self) -> dict[str, object]:
         """Export logical domain tables while excluding regenerable embeddings and graph cache."""
         with self._session_factory() as session:
+            groups = session.scalars(
+                select(GroupModel).order_by(
+                    GroupModel.is_default.desc(),
+                    GroupModel.name.asc(),
+                    GroupModel.id,
+                )
+            ).all()
             documents = session.scalars(
                 select(DocumentModel).order_by(DocumentModel.created_at.asc(), DocumentModel.id)
             ).all()
@@ -106,6 +124,18 @@ class PostgresBackupRepository:
             ).all()
 
         return {
+            "groups": [
+                {
+                    "id": row.id,
+                    "name": row.name,
+                    "color": row.color,
+                    "description": row.description,
+                    "is_default": row.is_default,
+                    "created_at": _format_dt(row.created_at),
+                    "updated_at": _format_dt(row.updated_at),
+                }
+                for row in groups
+            ],
             "documents": [
                 {
                     "id": row.id,
@@ -220,6 +250,7 @@ class PostgresBackupRepository:
 
     def restore_logical_snapshot(self, snapshot: dict[str, object]) -> dict[str, int]:
         """Clear stale rows/chunks/graph cache and insert restored rows in FK order."""
+        groups_rows = _get_rows(snapshot, "groups")
         documents_rows = _get_rows(snapshot, "documents")
         conversations_rows = _get_rows(snapshot, "chat_conversations")
         messages_rows = _get_rows(snapshot, "chat_messages")
@@ -228,6 +259,9 @@ class PostgresBackupRepository:
         review_logs_rows = _get_rows(snapshot, "flashcard_review_logs")
         quizzes_rows = _get_rows(snapshot, "quiz_sessions")
         quiz_attempts_rows = _get_rows(snapshot, "quiz_attempts")
+
+        restored_groups_count = 0
+        now = datetime.now(UTC)
 
         with self._session_factory() as session:
             with session.begin():
@@ -242,6 +276,98 @@ class PostgresBackupRepository:
                 session.execute(delete(ChatMessageModel))
                 session.execute(delete(ChatConversationModel))
                 session.execute(delete(DocumentModel))
+                session.execute(delete(GroupModel))
+
+                canonical_by_lower: dict[str, str] = {}
+                for row in groups_rows:
+                    raw_name = row.get("name")
+                    if not isinstance(raw_name, str) or not raw_name.strip():
+                        raise InvalidBackupArchiveError("Backup group row is missing a valid 'name'.")
+                    try:
+                        name = normalize_group_name(raw_name)
+                        raw_color = row.get("color")
+                        if raw_color is not None and not isinstance(raw_color, str):
+                            raise InvalidGroupError("Group color must be a string or null.")
+                        color = normalize_group_color(raw_color)
+                        raw_desc = row.get("description")
+                        if raw_desc is not None and not isinstance(raw_desc, str):
+                            raise InvalidGroupError("Group description must be a string or null.")
+                        description = normalize_group_description(raw_desc)
+                    except InvalidGroupError as exc:
+                        raise InvalidBackupArchiveError(str(exc)) from exc
+
+                    key = name.casefold()
+                    if key in canonical_by_lower:
+                        continue
+                    is_default = key == DEFAULT_GROUP_NAME.casefold()
+                    canonical_name = DEFAULT_GROUP_NAME if is_default else name
+                    canonical_by_lower[key] = canonical_name
+                    session.add(
+                        GroupModel(
+                            id=str(row["id"]),
+                            name=canonical_name,
+                            color=color,
+                            description=description,
+                            is_default=is_default,
+                            created_at=_parse_dt(row["created_at"], "groups.created_at"),
+                            updated_at=_parse_dt(row["updated_at"], "groups.updated_at"),
+                        )
+                    )
+                    restored_groups_count += 1
+
+                if DEFAULT_GROUP_NAME.casefold() not in canonical_by_lower:
+                    canonical_by_lower[DEFAULT_GROUP_NAME.casefold()] = DEFAULT_GROUP_NAME
+                    session.add(
+                        GroupModel(
+                            id=DEFAULT_GROUP_ID,
+                            name=DEFAULT_GROUP_NAME,
+                            color=DEFAULT_GROUP_COLOR,
+                            description=DEFAULT_GROUP_DESCRIPTION,
+                            is_default=True,
+                            created_at=now,
+                            updated_at=now,
+                        )
+                    )
+                    restored_groups_count += 1
+
+                # Backfill any groups referenced by older backups that predate the groups table.
+                referenced_names: list[str] = []
+                for doc_row in documents_rows:
+                    raw_name = doc_row.get("group_name")
+                    if isinstance(raw_name, str) and raw_name.strip():
+                        referenced_names.append(" ".join(raw_name.split()).strip())
+                for conv_row in conversations_rows:
+                    raw_name = conv_row.get("group_filter")
+                    if isinstance(raw_name, str) and raw_name.strip():
+                        referenced_names.append(" ".join(raw_name.split()).strip())
+                for deck_row in decks_rows:
+                    raw_name = deck_row.get("group_name")
+                    if isinstance(raw_name, str) and raw_name.strip():
+                        referenced_names.append(" ".join(raw_name.split()).strip())
+
+                for candidate in sorted(referenced_names, key=str.casefold):
+                    key = candidate.casefold()
+                    if key in canonical_by_lower or len(candidate) > 120:
+                        continue
+                    canonical_by_lower[key] = candidate
+                    session.add(
+                        GroupModel(
+                            id=str(uuid.uuid4()),
+                            name=candidate,
+                            color=None,
+                            description="",
+                            is_default=False,
+                            created_at=now,
+                            updated_at=now,
+                        )
+                    )
+                    restored_groups_count += 1
+
+                def _resolve_restored_group(raw_value: Any, *, fallback_default: bool) -> str | None:
+                    if not isinstance(raw_value, str) or not raw_value.strip():
+                        return DEFAULT_GROUP_NAME if fallback_default else None
+                    cleaned = " ".join(raw_value.split()).strip()
+                    return canonical_by_lower.get(cleaned.casefold(), cleaned)
 
                 for row in documents_rows:
                     session.add(
@@ -251,7 +377,11 @@ class PostgresBackupRepository:
                             slug=str(row["slug"]),
                             source_type=str(row.get("source_type", "note")),
                             file_path=str(row["file_path"]),
-                            group_name=str(row.get("group_name", "General")),
+                            group_name=str(
+                                _resolve_restored_group(
+                                    row.get("group_name"), fallback_default=True
+                                )
+                            ),
                             tags=[str(tag) for tag in row.get("tags", [])],
                             content=str(row["content"]),
                             content_hash=str(row["content_hash"]),
@@ -266,10 +396,8 @@ class PostgresBackupRepository:
                         ChatConversationModel(
                             id=str(row["id"]),
                             title=str(row["title"]),
-                            group_filter=(
-                                str(row["group_filter"])
-                                if row.get("group_filter") is not None
-                                else None
+                            group_filter=_resolve_restored_group(
+                                row.get("group_filter"), fallback_default=False
                             ),
                             document_ids_filter=[
                                 str(doc_id) for doc_id in row.get("document_ids_filter", [])
@@ -302,10 +430,8 @@ class PostgresBackupRepository:
                             title=str(row["title"]),
                             description=str(row.get("description", "")),
                             document_ids=[str(doc_id) for doc_id in row.get("document_ids", [])],
-                            group_name=(
-                                str(row["group_name"])
-                                if row.get("group_name") is not None
-                                else None
+                            group_name=_resolve_restored_group(
+                                row.get("group_name"), fallback_default=False
                             ),
                             created_at=_parse_dt(row["created_at"], "study_decks.created_at"),
                             updated_at=_parse_dt(row["updated_at"], "study_decks.updated_at"),
@@ -408,6 +534,7 @@ class PostgresBackupRepository:
                     )
 
         return {
+            "groups": restored_groups_count,
             "documents": len(documents_rows),
             "chat_conversations": len(conversations_rows),
             "chat_messages": len(messages_rows),

@@ -20,17 +20,25 @@ function hashString(input: string): number {
   return hash >>> 0;
 }
 
-export function getGroupColor(groupName: string): string {
+export function getGroupColor(
+  groupName: string,
+  customColors?: Readonly<Record<string, string>>,
+): string {
   const normalized = groupName.trim().toLowerCase() || "general";
+  const configured = customColors?.[normalized];
+  if (configured && configured.trim().length > 0) {
+    return configured;
+  }
   const index = hashString(normalized) % GROUP_COLOR_PALETTE.length;
   return GROUP_COLOR_PALETTE[index] ?? "#4c9aff";
 }
 
 export function buildGroupColorEntries(
   groups: ReadonlyArray<string>,
+  customColors?: Readonly<Record<string, string>>,
 ): Array<{ group: string; color: string }> {
   return groups.map((group) => ({
     group,
-    color: getGroupColor(group),
+    color: getGroupColor(group, customColors),
   }));
 }

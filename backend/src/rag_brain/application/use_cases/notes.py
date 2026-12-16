@@ -5,8 +5,10 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import replace
 
+from rag_brain.application.use_cases.groups import resolve_catalog_group_name
 from rag_brain.domain.entities.note import DocumentSourceType, Note
 from rag_brain.domain.exceptions import NoteNotFoundError
+from rag_brain.domain.ports.group_port import GroupRepositoryPort
 from rag_brain.domain.ports.note_ports import NoteFileStoragePort, NoteRepositoryPort
 from rag_brain.domain.ports.rag_ports import ImportedFileStoragePort
 
@@ -18,9 +20,11 @@ class CreateNoteUseCase:
         self,
         repository: NoteRepositoryPort,
         file_storage: NoteFileStoragePort,
+        group_repository: GroupRepositoryPort | None = None,
     ) -> None:
         self._repository = repository
         self._file_storage = file_storage
+        self._group_repository = group_repository
 
     def execute(
         self,
@@ -30,10 +34,11 @@ class CreateNoteUseCase:
         group_name: str | None = None,
         tags: Iterable[str] = (),
     ) -> Note:
+        resolved_group = resolve_catalog_group_name(group_name, self._group_repository)
         note = Note.create(
             title=title,
             content=content,
-            group_name=group_name,
+            group_name=resolved_group,
             tags=tags,
         )
         written_path = self._file_storage.write_note(note)
@@ -53,8 +58,13 @@ class CreateNoteUseCase:
 class ListNotesUseCase:
     """List notes optionally filtered by group and/or tag."""
 
-    def __init__(self, repository: NoteRepositoryPort) -> None:
+    def __init__(
+        self,
+        repository: NoteRepositoryPort,
+        group_repository: GroupRepositoryPort | None = None,
+    ) -> None:
         self._repository = repository
+        self._group_repository = group_repository
 
     def execute(
         self,
@@ -65,6 +75,29 @@ class ListNotesUseCase:
         cleaned_group = group_name.strip() if group_name and group_name.strip() else None
         cleaned_tag = tag.strip() if tag and tag.strip() else None
         return self._repository.list_all(group_name=cleaned_group, tag=cleaned_tag)
+
+    def list_available_groups(self, all_notes: list[Note]) -> list[str]:
+        """Return available group names from the catalog (when wired) merged with note groups."""
+        if self._group_repository is None:
+            return sorted({note.group_name for note in all_notes})
+
+        self._group_repository.ensure_default_group()
+        ordered: list[str] = []
+        seen_lower: set[str] = set()
+        for entry in self._group_repository.list_all_with_counts():
+            key = entry.group.name.casefold()
+            if key not in seen_lower:
+                seen_lower.add(key)
+                ordered.append(entry.group.name)
+
+        extras: list[str] = []
+        for note in all_notes:
+            key = note.group_name.casefold()
+            if key not in seen_lower:
+                seen_lower.add(key)
+                extras.append(note.group_name)
+        extras.sort(key=lambda value: (value.casefold(), value))
+        return ordered + extras
 
 
 class GetNoteUseCase:
@@ -87,9 +120,11 @@ class UpdateNoteUseCase:
         self,
         repository: NoteRepositoryPort,
         file_storage: NoteFileStoragePort,
+        group_repository: GroupRepositoryPort | None = None,
     ) -> None:
         self._repository = repository
         self._file_storage = file_storage
+        self._group_repository = group_repository
 
     def execute(
         self,
@@ -104,10 +139,15 @@ class UpdateNoteUseCase:
         if existing is None:
             raise NoteNotFoundError(note_id)
 
+        resolved_group = (
+            resolve_catalog_group_name(group_name, self._group_repository)
+            if group_name is not None
+            else None
+        )
         updated = existing.with_updates(
             title=title,
             content=content,
-            group_name=group_name,
+            group_name=resolved_group,
             tags=tags,
         )
 

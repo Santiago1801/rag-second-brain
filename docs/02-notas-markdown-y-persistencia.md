@@ -191,7 +191,12 @@ Deberías ver el frontmatter YAML (`id`, `title`, `group`, `tags`, `created_at`,
 5. También puedes probar el CRUD directamente vía PowerShell contra la API:
 
 ```powershell
-# Crear una nota
+# Crear primero la categoría en Settings/API (o usar "General" por defecto)
+Invoke-RestMethod -Method Post -Uri "http://localhost:8000/api/v1/groups" `
+  -ContentType "application/json" `
+  -Body '{"name":"Estudio","color":"#10b981","description":"Notas de estudio"}'
+
+# Crear una nota en esa categoría
 $created = Invoke-RestMethod -Method Post -Uri "http://localhost:8000/api/v1/notes" `
   -ContentType "application/json" `
   -Body '{"title":"Nota de prueba","group_name":"Estudio","tags":["rag","postgres"],"content":"# Hola\n\nVer [[Embeddings]]."}'
@@ -204,3 +209,58 @@ Invoke-RestMethod -Uri "http://localhost:8000/api/v1/notes?group=Estudio"
 # Eliminar la nota creada
 Invoke-RestMethod -Method Delete -Uri "http://localhost:8000/api/v1/notes/$($created.id)"
 ```
+
+---
+
+## 5. Actualización: Selector de etiquetas con badges y gestión de grupos
+
+### Qué cambió
+
+Se reemplazaron los campos de texto libre (`input` separado por comas para etiquetas y `datalist` nativo para grupos) por controles dedicados en el espacio de trabajo de notas:
+
+- **API (`GET /api/v1/notes`)**: `NoteListResponse` incluye ahora el arreglo `tags` con todas las etiquetas distintas existentes en la base de conocimiento (ordenadas de forma insensible a mayúsculas), manteniéndolo completo incluso cuando se filtra por `?group=` o `?tag=`, de igual forma que `groups`.
+- **Etiquetas como badges (`TagSelector`)**: muestra las etiquetas seleccionadas como badges removibles (`#tag` + botón `×`), despliega sugerencias filtradas con etiquetas ya usadas y permite crear nuevas etiquetas escribiendo y confirmando con `Enter`, coma (`,`), haciendo clic en `+ Create tag "..."` o al perder foco (evitando perder una etiqueta escrita al pulsar directamente **Save Note**).
+- **Selector de grupos (`GroupSelector` + barra lateral)**:
+  - En el editor y en la caja de importación, el campo **Group** usa un combobox con búsqueda, indicador de color, descripción opcional y marca visual (`✓`) para el grupo activo, operando en **modo catálogo estricto** sincronizado con PostgreSQL.
+  - La creación, edición y eliminación de categorías se gestiona de forma centralizada en **Settings & Status → Categories & Groups** (con acceso directo `Manage` desde la barra lateral y desde el pie del combobox). Consulta la guía completa en [07-gestion-de-categorias-grupos.md](07-gestion-de-categorias-grupos.md).
+  - Las tarjetas de la lista lateral renderizan el grupo con su color configurado y las etiquetas de cada nota como badges compactos (hasta 3 badges + contador `+N`).
+
+### Por qué se diseñó así
+
+| Decisión | Motivo | Alternativa descartada |
+|---|---|---|
+| **Catálogo de grupos persistido en PostgreSQL y etiquetas derivadas de `documents.tags`** | Las categorías (`groups`) estructuran toda la app (Notes, Chat, Learning, Graph y backups `.zip`), por lo que viven en su propia tabla con color y descripción ([ver guía 07](07-gestion-de-categorias-grupos.md)). Las etiquetas siguen siendo livianas y flexibles en `documents.tags` (`JSONB`). | Mantener grupos vacíos en `localStorage` (no sincronizaban entre módulos ni sobrevivían a backups) o normalizar etiquetas de forma rígida. |
+| **Helpers puros en `metadataHelpers.ts` y componentes presentacionales** | Mantiene la normalización (`normalizeGroupName`, `normalizeTagName`) y deduplicación insensible a mayúsculas fuera de la UI, cumpliendo SRP y facilitando pruebas y reutilización. | Mezclar lógica de normalización directamente dentro de `NoteEditorPanel` y `NoteListSidebar`. |
+
+### Archivos creados y modificados
+
+- **Backend**:
+  - `backend/src/rag_brain/presentation/schemas/notes.py` — agrega `tags: list[str]` a `NoteListResponse`.
+  - `backend/src/rag_brain/presentation/routers/notes.py` — calcula el catálogo global ordenado de `tags` en `list_notes`.
+  - `backend/tests/unit/test_notes_api.py` — pruebas unitarias para `tags` ordenadas y sin duplicados con y sin filtros `group`/`tag`.
+- **Frontend**:
+  - `frontend/src/shared/types/note.ts` — extiende `NoteListResponse` con `tags?: string[]`.
+  - `frontend/src/notes/utils/metadataHelpers.ts` *(nuevo)* — utilidades puras de normalización y fusión de etiquetas/grupos.
+  - `frontend/src/notes/components/TagSelector.tsx` *(nuevo)* — selector multi-etiqueta con badges, autocompletado, creación y navegación por teclado.
+  - `frontend/src/notes/components/GroupSelector.tsx` *(nuevo)* — combobox reutilizable de grupos (modo estándar y compacto) en modo catálogo estricto con color, descripción y acceso a Settings.
+  - `frontend/src/notes/hooks/useNotes.ts` — actualiza `NoteDraft` (`tags: string[]`), consume el catálogo `/api/v1/groups`, administra `availableTags`, `registerTag` y detección `isDirty`.
+  - `frontend/src/notes/components/NoteEditorPanel.tsx`, `frontend/src/notes/components/NoteListSidebar.tsx`, `frontend/src/notes/NotesWorkspace.tsx` — integran los selectores, acceso directo `Manage` hacia Settings y badges en la lista lateral.
+  - `frontend/src/styles.css` — estilos de badges, comboboxes, popovers e indicadores de color de categorías.
+
+### Verificación
+
+```powershell
+# Backend: pruebas unitarias y linter
+cd backend
+uv run python -m pytest -v
+uv run ruff check .
+
+# Frontend: verificación de tipos estrictos y compilación
+cd ..\frontend
+npx tsc --noEmit
+npm run build
+```
+
+En la interfaz (`http://localhost:5173`):
+1. En **Settings & Status → Categories & Groups** (o pulsando **Manage** en la barra lateral de Notes), crea una categoría nueva (ej. `Architecture`), vuelve a **Notes** y verifica que aparece en los filtros y en el selector del editor e importador con su color y descripción.
+2. En el editor, agrega etiquetas existentes desde el desplegable de **Tags** y escribe una nueva presionando `Enter` o `,`; comprueba que se muestran como badges removibles y aparecen en la tarjeta lateral al guardar.
