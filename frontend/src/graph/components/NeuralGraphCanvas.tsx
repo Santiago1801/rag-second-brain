@@ -6,7 +6,7 @@ import ForceGraph2D, {
 } from "react-force-graph-2d";
 
 import type { EdgeKind, GraphEdge, GraphNode } from "../../shared/types/graph";
-import { buildGroupColorEntries, getGroupColor } from "../utils/groupColors";
+import { getGroupColor } from "../utils/groupColors";
 
 interface CanvasNodeData {
   id: string;
@@ -32,11 +32,28 @@ type CanvasLinkObject = LinkObject<CanvasNodeData, CanvasLinkData>;
 interface NeuralGraphCanvasProps {
   nodes: ReadonlyArray<GraphNode>;
   edges: ReadonlyArray<GraphEdge>;
-  groups: ReadonlyArray<string>;
   groupColors?: Readonly<Record<string, string>>;
   selectedNodeId: string | null;
   onSelectNode: (nodeId: string | null) => void;
+  /** Space covered by floating panels, so the graph is fitted in the visible area. */
+  insets?: CanvasInsets;
 }
+
+export interface CanvasInsets {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+const DEFAULT_INSETS: CanvasInsets = { left: 0, right: 0, top: 0, bottom: 0 };
+const FIT_PADDING = 70;
+const MAX_FIT_ZOOM = 1.9;
+const LINK_DISTANCE = 95;
+const NODE_REPULSION = -260;
+/** Limits the push between unconnected notes, so isolated ones stay near the rest. */
+const REPULSION_RANGE = 260;
+const SELECTED_COLOR = "#ffd426";
 
 function getEndpointId(endpoint: string | number | CanvasNodeObject | undefined): string {
   if (typeof endpoint === "string") {
@@ -59,28 +76,22 @@ function computeNodeRadius(connectionCount: number): number {
 }
 
 function getEdgeStrokeColor(kind: EdgeKind, isHighlighted: boolean, isDimmed: boolean): string {
+  if (isHighlighted) {
+    return "rgba(255, 212, 38, 0.92)";
+  }
   if (isDimmed) {
-    return "rgba(147, 163, 181, 0.14)";
+    return "rgba(226, 232, 245, 0.2)";
   }
-  switch (kind) {
-    case "wikilink":
-      return isHighlighted ? "rgba(96, 172, 255, 0.98)" : "rgba(76, 154, 255, 0.82)";
-    case "shared_tag":
-      return isHighlighted ? "rgba(86, 211, 154, 0.92)" : "rgba(86, 211, 154, 0.58)";
-    case "same_group":
-      return isHighlighted ? "rgba(147, 163, 181, 0.68)" : "rgba(147, 163, 181, 0.36)";
-    case "semantic":
-      return isHighlighted ? "rgba(216, 180, 254, 0.96)" : "rgba(192, 132, 252, 0.72)";
-  }
+  return kind === "same_group" ? "rgba(226, 232, 245, 0.32)" : "rgba(226, 232, 245, 0.62)";
 }
 
 export function NeuralGraphCanvas({
   nodes,
   edges,
-  groups,
   groupColors,
   selectedNodeId,
   onSelectNode,
+  insets = DEFAULT_INSETS,
 }: NeuralGraphCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const graphRef = useRef<ForceGraphMethods<CanvasNodeObject, CanvasLinkObject> | undefined>(
@@ -175,15 +186,41 @@ export function NeuralGraphCanvas({
     return related;
   }, [activeFocusId, edges]);
 
-  const visibleGroups = useMemo(() => {
-    const used = new Set(nodes.map((node) => node.group_name));
-    const ordered = groups.filter((group) => used.has(group));
-    return buildGroupColorEntries(ordered, groupColors);
-  }, [groupColors, groups, nodes]);
+  const { left, right, top, bottom } = insets;
 
-  const handleFitView = useCallback(() => {
-    graphRef.current?.zoomToFit(350, 48);
-  }, []);
+  const fitView = useCallback(
+    (durationMs: number) => {
+      const graph = graphRef.current;
+      const bounds = graph?.getGraphBbox();
+      if (!graph || !bounds) {
+        return;
+      }
+      const freeWidth = Math.max(dimensions.width - left - right - 2 * FIT_PADDING, 80);
+      const freeHeight = Math.max(dimensions.height - top - bottom - 2 * FIT_PADDING, 80);
+      const graphWidth = Math.max(bounds.x[1] - bounds.x[0], 1);
+      const graphHeight = Math.max(bounds.y[1] - bounds.y[0], 1);
+      const zoom = Math.min(freeWidth / graphWidth, freeHeight / graphHeight, MAX_FIT_ZOOM);
+
+      graph.zoom(zoom, durationMs);
+      graph.centerAt(
+        (bounds.x[0] + bounds.x[1]) / 2 - (left - right) / 2 / zoom,
+        (bounds.y[0] + bounds.y[1]) / 2 - (top - bottom) / 2 / zoom,
+        durationMs,
+      );
+    },
+    [bottom, dimensions.height, dimensions.width, left, right, top],
+  );
+
+  const hasNodes = nodes.length > 0;
+  useEffect(() => {
+    const graph = graphRef.current;
+    if (!hasNodes || !graph) {
+      return;
+    }
+    graph.d3Force("link")?.distance(LINK_DISTANCE);
+    graph.d3Force("charge")?.strength(NODE_REPULSION).distanceMax(REPULSION_RANGE);
+    graph.d3ReheatSimulation();
+  }, [hasNodes]);
 
   const handleEngineStop = useCallback(() => {
     if (hasFittedRef.current) {
@@ -191,9 +228,9 @@ export function NeuralGraphCanvas({
     }
     if (nodes.length > 0 && nodes.length <= 120) {
       hasFittedRef.current = true;
-      graphRef.current?.zoomToFit(250, 48);
+      fitView(250);
     }
-  }, [nodes.length]);
+  }, [fitView, nodes.length]);
 
   const handleNodeClick = useCallback(
     (node: CanvasNodeObject) => {
@@ -217,20 +254,20 @@ export function NeuralGraphCanvas({
       const x = node.x ?? 0;
       const y = node.y ?? 0;
       const nodeId = typeof node.id === "string" ? node.id : "";
-      const radius = computeNodeRadius(node.connection_count);
-      const color = getGroupColor(node.group_name, groupColors);
+      const radius = computeNodeRadius(node.connection_count) * (nodeId === selectedNodeId ? 1.4 : 1);
       const isSelected = nodeId === selectedNodeId;
+      const color = isSelected ? SELECTED_COLOR : getGroupColor(node.group_name, groupColors);
       const isHovered = nodeId === hoveredNodeId;
       const isDimmed = Boolean(activeFocusId) && !neighborIds.has(nodeId);
 
       ctx.save();
-      ctx.globalAlpha = isDimmed ? 0.28 : 1.0;
+      ctx.globalAlpha = isDimmed ? 0.5 : 1.0;
 
       // Highlight halo for selected or hovered node
       if (isSelected || isHovered) {
         ctx.beginPath();
-        ctx.arc(x, y, radius + 3.2 / Math.sqrt(globalScale), 0, 2 * Math.PI, false);
-        ctx.fillStyle = isSelected ? "rgba(76, 154, 255, 0.32)" : "rgba(230, 237, 243, 0.22)";
+        ctx.arc(x, y, radius * (isSelected ? 1.32 : 1.2), 0, 2 * Math.PI, false);
+        ctx.fillStyle = isSelected ? "rgba(255, 212, 38, 0.3)" : "rgba(245, 245, 247, 0.22)";
         ctx.fill();
       }
 
@@ -240,32 +277,22 @@ export function NeuralGraphCanvas({
       ctx.fillStyle = color;
       ctx.fill();
 
-      ctx.lineWidth = (isSelected ? 2.2 : isHovered ? 1.6 : 1.0) / Math.sqrt(globalScale);
-      ctx.strokeStyle = isSelected ? "#ffffff" : isHovered ? "#e6edf3" : "#0f1419";
-      ctx.stroke();
-
       // Label rendering (always visible for selected/hovered or sufficiently zoomed views)
       const showLabel = isSelected || isHovered || globalScale >= 0.85 || nodes.length <= 28;
       if (showLabel) {
         const fontSize = Math.max(9, Math.min(13, 11.5 / Math.sqrt(globalScale)));
-        ctx.font = `${isSelected || isHovered ? "600 " : ""}${fontSize}px system-ui, -apple-system, sans-serif`;
+        ctx.font = `${isSelected || isHovered ? "600 " : ""}${fontSize}px -apple-system, Inter, sans-serif`;
         const labelText = node.title.length > 32 ? `${node.title.slice(0, 31)}…` : node.title;
-        const textWidth = ctx.measureText(labelText).width;
-        const paddingX = 4 / Math.sqrt(globalScale);
-        const paddingY = 2 / Math.sqrt(globalScale);
-        const labelY = y + radius + fontSize * 0.72 + 2;
+        const labelY = y + radius * (isSelected ? 1.32 : 1) + fontSize * 0.9 + 2;
 
-        ctx.fillStyle = isSelected ? "rgba(15, 20, 25, 0.92)" : "rgba(15, 20, 25, 0.76)";
-        ctx.fillRect(
-          x - textWidth / 2 - paddingX,
-          labelY - fontSize / 2 - paddingY,
-          textWidth + paddingX * 2,
-          fontSize + paddingY * 2,
-        );
-
+        // Dark outline keeps the label readable over edges and stars.
+        ctx.lineWidth = 4 / Math.sqrt(globalScale);
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = "rgba(7, 8, 12, 0.88)";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillStyle = isSelected ? "#ffffff" : "#e6edf3";
+        ctx.strokeText(labelText, x, labelY);
+        ctx.fillStyle = "#f5f5f7";
         ctx.fillText(labelText, x, labelY);
       }
 
@@ -325,10 +352,9 @@ export function NeuralGraphCanvas({
     <div className="graph-canvas-stage" ref={containerRef}>
       {nodes.length === 0 ? (
         <div className="graph-empty-state">
-          <h2>No nodes to display</h2>
+          <h2>No notes to display</h2>
           <p className="muted">
-            Create or import notes, or loosen the active group, tag, or search filters to explore
-            your knowledge network.
+            Create or import notes, or loosen the active filters.
           </p>
         </div>
       ) : (
@@ -338,7 +364,7 @@ export function NeuralGraphCanvas({
             width={dimensions.width}
             height={dimensions.height}
             graphData={graphData}
-            backgroundColor="#0b1016"
+            backgroundColor="rgba(0, 0, 0, 0)"
             nodeId="id"
             nodeCanvasObject={paintNode}
             nodePointerAreaPaint={paintNodePointerArea}
@@ -355,42 +381,13 @@ export function NeuralGraphCanvas({
             onEngineStop={handleEngineStop}
           />
 
-          <div className="graph-canvas-toolbar">
-            <button type="button" className="btn-secondary btn-sm" onClick={handleFitView}>
-              Fit View
-            </button>
-          </div>
-
-          <div className="graph-legend" aria-label="Graph legend">
-            <div className="graph-legend-section">
-              <span className="graph-legend-heading">Connections</span>
-              <div className="graph-legend-row">
-                <span className="graph-line-sample graph-line-solid" />
-                <span>Explicit (wikilink / tag / group)</span>
-              </div>
-              <div className="graph-legend-row">
-                <span className="graph-line-sample graph-line-dashed" />
-                <span>Semantic similarity</span>
-              </div>
-            </div>
-
-            {visibleGroups.length > 0 && (
-              <div className="graph-legend-section">
-                <span className="graph-legend-heading">Groups</span>
-                <div className="graph-legend-groups">
-                  {visibleGroups.map((entry) => (
-                    <span key={entry.group} className="graph-legend-group-item">
-                      <span
-                        className="graph-color-dot"
-                        style={{ backgroundColor: entry.color }}
-                      />
-                      <span>{entry.group}</span>
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
+          <button
+            type="button"
+            className="btn-secondary btn-compact btn-glass graph-fit-btn"
+            onClick={() => fitView(350)}
+          >
+            Fit view
+          </button>
         </>
       )}
     </div>

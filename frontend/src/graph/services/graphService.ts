@@ -5,6 +5,16 @@ import type {
   RebuildGraphResponse,
 } from "../../shared/types/graph";
 
+export const DEFAULT_GRAPH_FILTERS: Readonly<GraphQueryFilters> = {
+  semanticThreshold: 0.72,
+  group: "",
+  tag: "",
+  search: "",
+  includeExplicit: true,
+  includeSemantic: true,
+  includeGroupEdges: false,
+};
+
 export function fetchKnowledgeGraph(
   filters: GraphQueryFilters,
   signal?: AbortSignal,

@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 
+import { Banner } from "../../shared/components/Banner";
 import type { GroupCategory } from "../../shared/types/group";
-import type { IndexingStatus, Note } from "../../shared/types/note";
+import type { Note } from "../../shared/types/note";
 import type { NoteDraft } from "../hooks/useNotes";
 import { applyMarkdownSnippet, type MarkdownAction } from "../utils/markdownInsert";
 import { GroupSelector } from "./GroupSelector";
-import { MarkdownPreview } from "./MarkdownPreview";
+import { LinkedNotes } from "./LinkedNotes";
+import { MarkdownPreview, type WikilinkNavigation } from "./MarkdownPreview";
 import { type EditorViewMode, MarkdownToolbar } from "./MarkdownToolbar";
 import { TagSelector, type TagSelectorHandle } from "./TagSelector";
 
@@ -29,18 +31,8 @@ interface NoteEditorPanelProps {
   onIndex: () => Promise<void>;
   onDelete: () => Promise<void>;
   onDismissBanner: () => void;
-}
-
-function statusClassName(status: IndexingStatus): string {
-  switch (status) {
-    case "indexed":
-      return "badge badge-ok";
-    case "failed":
-      return "badge badge-error";
-    case "pending":
-    default:
-      return "badge badge-warn";
-  }
+  wikilinks: WikilinkNavigation;
+  onShowConnections: () => void;
 }
 
 export function NoteEditorPanel({
@@ -63,6 +55,8 @@ export function NoteEditorPanel({
   onIndex,
   onDelete,
   onDismissBanner,
+  wikilinks,
+  onShowConnections,
 }: NoteEditorPanelProps) {
   const [viewMode, setViewMode] = useState<EditorViewMode>("split");
   const [confirmDelete, setConfirmDelete] = useState<boolean>(false);
@@ -107,167 +101,126 @@ export function NoteEditorPanel({
     }
   };
 
+  const savedNote = isNewDraft ? null : activeNote;
+  const saveState = isDirty ? "Unsaved changes" : savedNote ? "Saved" : "New draft";
   const showEditor = viewMode === "edit" || viewMode === "split";
   const showPreview = viewMode === "preview" || viewMode === "split";
 
   return (
-    <section className="note-editor-panel" onKeyDown={handleKeyDown}>
-      {error && (
-        <div className="alert alert-error alert-dismissible" role="alert">
-          <span>{error}</span>
-          <button
-            type="button"
-            className="alert-close"
-            onClick={onDismissBanner}
-            aria-label="Dismiss error"
-          >
-            x
-          </button>
-        </div>
-      )}
+    <section className="note-editor glass" onKeyDown={handleKeyDown}>
+      <Banner kind="error" message={error} onDismiss={onDismissBanner} />
+      <Banner kind="success" message={feedback} onDismiss={onDismissBanner} />
 
-      {feedback && (
-        <div className="alert alert-success alert-dismissible" role="status">
-          <span>{feedback}</span>
-          <button
-            type="button"
-            className="alert-close"
-            onClick={onDismissBanner}
-            aria-label="Dismiss message"
-          >
-            x
-          </button>
-        </div>
-      )}
-
-      <div className="editor-top-bar">
-        <div className="editor-status-row">
-          {activeNote && !isNewDraft ? (
-            <>
-              <span className={statusClassName(activeNote.indexing_status)}>
-                {activeNote.indexing_status}
-              </span>
-              {activeNote.source_type === "import" && (
-                <span className="badge badge-neutral">imported</span>
-              )}
-              <code className="file-path-badge">data/{activeNote.file_path}</code>
-            </>
-          ) : (
-            <span className="badge badge-neutral">New draft</span>
-          )}
-          {isDirty && <span className="dirty-indicator">Unsaved changes</span>}
-        </div>
+      <div className="editor-top">
+        <input
+          type="text"
+          className="editor-title"
+          aria-label="Note title"
+          placeholder="Untitled note"
+          value={draft.title}
+          onChange={(event) => onUpdateDraft({ title: event.target.value })}
+        />
 
         <div className="editor-actions">
-          {activeNote && !isNewDraft && (
-            <button
-              type="button"
-              className="btn-secondary"
-              disabled={busy || isDirty}
-              title={
-                isDirty
-                  ? "Save your edits before indexing this document"
-                  : "Chunk and generate pgvector embeddings for this document"
-              }
-              onClick={() => void onIndex()}
-            >
-              {isIndexing
-                ? "Indexing..."
-                : activeNote.indexing_status === "indexed"
-                  ? "Re-index Note"
-                  : "Index Note"}
-            </button>
-          )}
-          {activeNote && !isNewDraft && !confirmDelete && (
-            <button
-              type="button"
-              className="btn-danger-outline"
-              disabled={busy}
-              onClick={() => setConfirmDelete(true)}
-            >
-              Delete
-            </button>
-          )}
-          {activeNote && !isNewDraft && confirmDelete && (
-            <div className="delete-confirm-group">
-              <span className="muted delete-confirm-label">Delete file?</span>
+          <span className={`editor-save-state ${isDirty ? "text-warn" : "muted"}`} role="status">
+            {saveState}
+          </span>
+          {savedNote && !confirmDelete && (
+            <>
               <button
                 type="button"
-                className="btn-danger"
-                disabled={isDeleting}
-                onClick={() => void onDelete()}
+                className="link-btn link-btn-neutral"
+                disabled={busy || isDirty}
+                title={isDirty ? "Save your edits first" : "See the notes connected to this one"}
+                onClick={onShowConnections}
               >
-                {isDeleting ? "Deleting..." : "Confirm"}
+                Connections
               </button>
               <button
                 type="button"
-                className="btn-secondary"
+                className="link-btn link-btn-neutral"
+                disabled={busy || isDirty}
+                title={
+                  isDirty
+                    ? "Save your edits before indexing this document"
+                    : "Chunk and generate embeddings for this document"
+                }
+                onClick={() => void onIndex()}
+              >
+                {isIndexing
+                  ? "Indexing..."
+                  : savedNote.indexing_status === "indexed"
+                    ? "Re-index"
+                    : "Index"}
+              </button>
+              <button
+                type="button"
+                className="link-btn link-btn-danger"
+                disabled={busy}
+                onClick={() => setConfirmDelete(true)}
+              >
+                Delete
+              </button>
+            </>
+          )}
+          {savedNote && confirmDelete && (
+            <>
+              <span className="muted">Delete this file?</span>
+              <button
+                type="button"
+                className="btn-danger btn-compact"
+                disabled={isDeleting}
+                onClick={() => void onDelete()}
+              >
+                {isDeleting ? "Deleting..." : "Delete"}
+              </button>
+              <button
+                type="button"
+                className="btn-secondary btn-compact"
                 disabled={isDeleting}
                 onClick={() => setConfirmDelete(false)}
               >
                 Cancel
               </button>
-            </div>
+            </>
           )}
           <button
             type="button"
-            className="btn-primary"
+            className="btn-light"
             disabled={!canSave}
+            title="Save (Ctrl+S)"
             onClick={triggerSave}
           >
-            {isSaving ? "Saving..." : isNewDraft ? "Create Note" : "Save Note"}
+            {isSaving ? "Saving..." : isNewDraft ? "Create" : "Save"}
           </button>
         </div>
       </div>
 
-      <div className="editor-metadata-grid">
-        <label className="field-group field-title">
-          <span className="field-label">Title</span>
-          <input
-            type="text"
-            className="text-input text-input-title"
-            placeholder="e.g., Hybrid Search with pgvector and tsvector"
-            value={draft.title}
-            onChange={(event) => onUpdateDraft({ title: event.target.value })}
-          />
-        </label>
-
-        <div className="field-group">
-          <span className="field-label">Group</span>
-          <GroupSelector
-            value={draft.groupName}
-            availableGroups={availableGroups}
-            groupCatalog={groupCatalog}
-            disabled={busy}
-            ariaLabel="Note category"
-            onChange={(groupName) => onUpdateDraft({ groupName })}
-            onManageGroups={onManageGroups}
-          />
-        </div>
-
-        <div className="field-group field-tags">
-          <span className="field-label">Tags</span>
-          <TagSelector
-            ref={tagSelectorRef}
-            selectedTags={draft.tags}
-            availableTags={availableTags}
-            disabled={busy}
-            onChange={(nextTags) => onUpdateDraft({ tags: nextTags })}
-            onCreateTag={onRegisterTag}
-          />
-        </div>
+      <div className="editor-meta">
+        <GroupSelector
+          value={draft.groupName}
+          availableGroups={availableGroups}
+          groupCatalog={groupCatalog}
+          disabled={busy}
+          ariaLabel="Note category"
+          onChange={(groupName) => onUpdateDraft({ groupName })}
+          onManageGroups={onManageGroups}
+        />
+        <TagSelector
+          ref={tagSelectorRef}
+          selectedTags={draft.tags}
+          availableTags={availableTags}
+          disabled={busy}
+          onChange={(nextTags) => onUpdateDraft({ tags: nextTags })}
+          onCreateTag={onRegisterTag}
+        />
+        {savedNote && (
+          <span className={`editor-index-state status-${savedNote.indexing_status}`}>
+            {savedNote.source_type === "import" ? "Imported · " : ""}
+            {savedNote.indexing_status}
+          </span>
+        )}
       </div>
-
-      {activeNote && !isNewDraft && activeNote.wikilinks.length > 0 && (
-        <div className="wikilinks-bar">
-          <span className="muted">Linked notes:</span>
-          {activeNote.wikilinks.map((link) => (
-            <span key={link} className="wikilink-chip">
-              [[{link}]]
-            </span>
-          ))}
-        </div>
-      )}
 
       <MarkdownToolbar
         viewMode={viewMode}
@@ -278,23 +231,24 @@ export function NoteEditorPanel({
 
       <div className={`editor-panes editor-panes-${viewMode}`}>
         {showEditor && (
-          <div className="editor-pane">
-            <textarea
-              ref={textareaRef}
-              className="md-textarea"
-              aria-label="Markdown content editor"
-              placeholder="Write your Markdown note here... (Ctrl+S to save)"
-              value={draft.content}
-              onChange={(event) => onUpdateDraft({ content: event.target.value })}
-            />
-          </div>
+          <textarea
+            ref={textareaRef}
+            className="md-textarea"
+            aria-label="Markdown content editor"
+            placeholder="Write in Markdown"
+            value={draft.content}
+            onChange={(event) => onUpdateDraft({ content: event.target.value })}
+          />
         )}
-        {showPreview && (
-          <div className="preview-pane">
-            <MarkdownPreview content={draft.content} />
-          </div>
-        )}
+        {showPreview && <MarkdownPreview content={draft.content} wikilinks={wikilinks} />}
       </div>
+
+      {savedNote && (
+        <footer className="editor-footer">
+          <LinkedNotes targets={savedNote.wikilinks} wikilinks={wikilinks} />
+          <span className="muted editor-file-path">data/{savedNote.file_path}</span>
+        </footer>
+      )}
     </section>
   );
 }

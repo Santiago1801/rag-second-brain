@@ -27,6 +27,7 @@ export function App() {
   const [targetNoteId, setTargetNoteId] = useState<string | null>(null);
   const [studyPreselectedDocIds, setStudyPreselectedDocIds] = useState<string[]>([]);
   const [studyPreselectionNonce, setStudyPreselectionNonce] = useState<number>(0);
+  const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
   const status = useSystemStatus();
   const apiBaseUrl = getApiBaseUrl();
 
@@ -44,6 +45,15 @@ export function App() {
     setActiveModule("learning");
   }, []);
 
+  const handleAskNotes = useCallback((question: string) => {
+    setPendingQuestion(question);
+    setActiveModule("chat");
+  }, []);
+
+  const handlePendingQuestionConsumed = useCallback(() => {
+    setPendingQuestion(null);
+  }, []);
+
   const handleExternalNoteConsumed = useCallback(() => {
     setTargetNoteId(null);
   }, []);
@@ -58,10 +68,18 @@ export function App() {
         <NotesWorkspace
           externalSelectedNoteId={targetNoteId}
           onExternalNoteConsumed={handleExternalNoteConsumed}
+          onOpenDocument={handleOpenDocument}
+          onAskNotes={handleAskNotes}
           onOpenSettings={() => setActiveModule("settings")}
         />
       )}
-      {activeModule === "chat" && <ChatWorkspace onOpenDocument={handleOpenDocument} />}
+      {activeModule === "chat" && (
+        <ChatWorkspace
+          onOpenDocument={handleOpenDocument}
+          pendingQuestion={pendingQuestion}
+          onPendingQuestionConsumed={handlePendingQuestionConsumed}
+        />
+      )}
       {activeModule === "graph" && (
         <Suspense
           fallback={

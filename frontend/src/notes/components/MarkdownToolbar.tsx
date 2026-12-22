@@ -1,3 +1,5 @@
+import { Icon, type IconName } from "../../shared/components/Icon";
+import { SegmentedControl } from "../../shared/components/SegmentedControl";
 import type { MarkdownAction } from "../utils/markdownInsert";
 
 export type EditorViewMode = "edit" | "split" | "preview";
@@ -9,9 +11,16 @@ interface MarkdownToolbarProps {
   disabled?: boolean;
 }
 
+interface ToolbarAction {
+  id: MarkdownAction;
+  title: string;
+  icon?: IconName;
+  label?: string;
+}
+
 interface ToolbarGroup {
   label: string;
-  actions: ReadonlyArray<{ id: MarkdownAction; label: string; title: string }>;
+  actions: ReadonlyArray<ToolbarAction>;
 }
 
 const TOOLBAR_GROUPS: ReadonlyArray<ToolbarGroup> = [
@@ -28,37 +37,37 @@ const TOOLBAR_GROUPS: ReadonlyArray<ToolbarGroup> = [
     actions: [
       { id: "bold", label: "B", title: "Bold (**text**)" },
       { id: "italic", label: "I", title: "Italic (*text*)" },
-      { id: "quote", label: "Quote", title: "Blockquote (> )" },
+      { id: "quote", icon: "quote", title: "Blockquote (> )" },
     ],
   },
   {
     label: "Lists",
     actions: [
-      { id: "bulletList", label: "List", title: "Bullet list (- )" },
-      { id: "checklist", label: "Tasks", title: "Checklist (- [ ] )" },
+      { id: "bulletList", icon: "list", title: "Bullet list (- )" },
+      { id: "checklist", icon: "checklist", title: "Checklist (- [ ] )" },
     ],
   },
   {
     label: "Code",
     actions: [
-      { id: "inlineCode", label: "`Code`", title: "Inline code (`code`)" },
-      { id: "codeBlock", label: "Block", title: "Fenced code block (```)" },
+      { id: "inlineCode", icon: "code", title: "Inline code (`code`)" },
+      { id: "codeBlock", icon: "code-block", title: "Fenced code block (```)" },
     ],
   },
   {
     label: "Structure",
     actions: [
-      { id: "table", label: "Table", title: "Insert Markdown table" },
-      { id: "callout", label: "Callout", title: "Insert highlighted callout" },
-      { id: "wikilink", label: "[[Link]]", title: "Insert internal wikilink ([[Note]])" },
+      { id: "table", icon: "table", label: "Table", title: "Insert Markdown table" },
+      { id: "callout", icon: "callout", label: "Callout", title: "Insert highlighted callout" },
+      { id: "wikilink", icon: "link", label: "Link", title: "Link to another note ([[Note]])" },
     ],
   },
 ];
 
-const VIEW_MODES: ReadonlyArray<{ id: EditorViewMode; label: string }> = [
-  { id: "edit", label: "Edit" },
-  { id: "split", label: "Split" },
-  { id: "preview", label: "Preview" },
+const VIEW_MODES: ReadonlyArray<{ value: EditorViewMode; label: string }> = [
+  { value: "edit", label: "Edit" },
+  { value: "split", label: "Split" },
+  { value: "preview", label: "Preview" },
 ];
 
 export function MarkdownToolbar({
@@ -68,19 +77,21 @@ export function MarkdownToolbar({
   disabled = false,
 }: MarkdownToolbarProps) {
   return (
-    <div className="md-toolbar" role="toolbar" aria-label="Markdown formatting toolbar">
-      <div className="md-toolbar-groups">
+    <div className="md-toolbar-row">
+      <div className="md-toolbar" role="toolbar" aria-label="Markdown formatting toolbar">
         {TOOLBAR_GROUPS.map((group) => (
-          <div key={group.label} className="md-toolbar-group" aria-label={group.label}>
+          <div key={group.label} className="md-toolbar-group" role="group" aria-label={group.label}>
             {group.actions.map((action) => (
               <button
                 key={action.id}
                 type="button"
-                className="md-tool-btn"
+                className={`md-tool-btn md-tool-btn-${action.id}`}
                 title={action.title}
+                aria-label={action.title}
                 disabled={disabled || viewMode === "preview"}
                 onClick={() => onInsert(action.id)}
               >
+                {action.icon && <Icon name={action.icon} />}
                 {action.label}
               </button>
             ))}
@@ -88,18 +99,12 @@ export function MarkdownToolbar({
         ))}
       </div>
 
-      <div className="md-view-toggle" role="group" aria-label="Editor view mode">
-        {VIEW_MODES.map((mode) => (
-          <button
-            key={mode.id}
-            type="button"
-            className={`md-view-btn ${viewMode === mode.id ? "md-view-btn-active" : ""}`}
-            onClick={() => onChangeViewMode(mode.id)}
-          >
-            {mode.label}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl
+        label="Editor view mode"
+        options={VIEW_MODES}
+        value={viewMode}
+        onChange={onChangeViewMode}
+      />
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { Icon } from "../../shared/components/Icon";
 import type { ConversationSummary } from "../../shared/types/rag";
 
 interface ConversationSidebarProps {
@@ -5,20 +6,16 @@ interface ConversationSidebarProps {
   activeConversationId: string | null;
   isLoading: boolean;
   isSending: boolean;
-  onNewConversation: () => void;
   onSelectConversation: (conversationId: string) => void;
   onDeleteConversation: (conversationId: string) => void;
 }
 
 function describeScope(conversation: ConversationSummary): string {
-  if (conversation.document_ids_filter.length > 0) {
-    const count = conversation.document_ids_filter.length;
-    return `${count} ${count === 1 ? "doc" : "docs"}`;
+  const documentCount = conversation.document_ids_filter.length;
+  if (documentCount > 0) {
+    return `${documentCount} ${documentCount === 1 ? "document" : "documents"}`;
   }
-  if (conversation.group_filter) {
-    return conversation.group_filter;
-  }
-  return "All notes";
+  return conversation.group_filter ?? "All notes";
 }
 
 export function ConversationSidebar({
@@ -26,61 +23,42 @@ export function ConversationSidebar({
   activeConversationId,
   isLoading,
   isSending,
-  onNewConversation,
   onSelectConversation,
   onDeleteConversation,
 }: ConversationSidebarProps) {
   return (
-    <aside className="chat-sidebar" aria-label="Chat conversations">
-      <div className="notes-sidebar-header">
-        <div>
-          <h2>RAG Chat</h2>
-          <p className="muted notes-count">
-            {conversations.length} {conversations.length === 1 ? "thread" : "threads"}
-          </p>
-        </div>
-        <button
-          type="button"
-          className="btn-primary btn-compact"
-          disabled={isSending}
-          onClick={onNewConversation}
-        >
-          + New Chat
-        </button>
-      </div>
-
+    <aside className="chat-sidebar glass" aria-label="Chat conversations">
+      <h2 className="panel-title">Conversations</h2>
       <div className="conversation-list">
-        {isLoading && conversations.length === 0 ? (
-          <p className="muted notes-empty-state">Loading conversations...</p>
-        ) : conversations.length === 0 ? (
-          <p className="muted notes-empty-state">
-            No conversations yet. Ask a question about your indexed notes to start a thread.
+        {conversations.length === 0 ? (
+          <p className="empty-state">
+            {isLoading ? "Loading conversations..." : "Your conversations appear here."}
           </p>
         ) : (
           conversations.map((conversation) => {
             const isActive = conversation.id === activeConversationId;
             return (
-              <div
-                key={conversation.id}
-                className={`conversation-item ${isActive ? "conversation-item-active" : ""}`}
-              >
+              <div key={conversation.id} className="conversation-item">
                 <button
                   type="button"
-                  className="conversation-select-btn"
+                  className={`list-row ${isActive ? "list-row-active" : ""}`}
+                  aria-current={isActive ? "true" : undefined}
                   onClick={() => onSelectConversation(conversation.id)}
                 >
-                  <span className="conversation-title">{conversation.title}</span>
-                  <span className="group-chip">{describeScope(conversation)}</span>
+                  <span className="list-row-text">
+                    <span className="list-row-title">{conversation.title}</span>
+                    <span className="list-row-meta">{describeScope(conversation)}</span>
+                  </span>
                 </button>
                 <button
                   type="button"
-                  className="conversation-delete-btn"
+                  className="icon-btn conversation-delete-btn"
                   aria-label={`Delete conversation ${conversation.title}`}
                   title="Delete conversation"
                   disabled={isSending}
                   onClick={() => onDeleteConversation(conversation.id)}
                 >
-                  x
+                  <Icon name="close" size={16} />
                 </button>
               </div>
             );
