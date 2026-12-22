@@ -27,7 +27,7 @@ export function SystemStatusPanel({
     <section className="panel">
       <header className="panel-header">
         <div>
-          <h1>Settings &amp; System Status</h1>
+          <h1>System status</h1>
           <p className="muted">
             Backend endpoint: <code>{apiBaseUrl}</code>
             {lastCheckedAt ? ` · Last checked at ${lastCheckedAt}` : ""}

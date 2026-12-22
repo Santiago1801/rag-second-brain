@@ -3,7 +3,7 @@ import { Suspense, lazy, useCallback, useState } from "react";
 import { ChatWorkspace } from "./chat/ChatWorkspace";
 import { LearningWorkspace } from "./learning/LearningWorkspace";
 import { NotesWorkspace } from "./notes/NotesWorkspace";
-import { SettingsWorkspace } from "./settings/SettingsWorkspace";
+import { SettingsWorkspace, type SettingsTab } from "./settings/SettingsWorkspace";
 import { useSystemStatus } from "./settings/hooks/useSystemStatus";
 import { getApiBaseUrl } from "./shared/api/client";
 import { AppShell } from "./shared/components/AppShell";
@@ -28,6 +28,7 @@ export function App() {
   const [studyPreselectedDocIds, setStudyPreselectedDocIds] = useState<string[]>([]);
   const [studyPreselectionNonce, setStudyPreselectionNonce] = useState<number>(0);
   const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("status");
   const status = useSystemStatus();
   const apiBaseUrl = getApiBaseUrl();
 
@@ -43,6 +44,16 @@ export function App() {
     setStudyPreselectedDocIds(documentIds);
     setStudyPreselectionNonce((prev) => prev + 1);
     setActiveModule("learning");
+  }, []);
+
+  const handleNavigate = useCallback((module: ModuleKey) => {
+    setSettingsTab("status");
+    setActiveModule(module);
+  }, []);
+
+  const handleManageCategories = useCallback(() => {
+    setSettingsTab("categories");
+    setActiveModule("settings");
   }, []);
 
   const handleAskNotes = useCallback((question: string) => {
@@ -63,14 +74,14 @@ export function App() {
   }, []);
 
   return (
-    <AppShell navItems={NAV_ITEMS} activeItem={activeModule} onNavigate={setActiveModule}>
+    <AppShell navItems={NAV_ITEMS} activeItem={activeModule} onNavigate={handleNavigate}>
       {activeModule === "notes" && (
         <NotesWorkspace
           externalSelectedNoteId={targetNoteId}
           onExternalNoteConsumed={handleExternalNoteConsumed}
           onOpenDocument={handleOpenDocument}
           onAskNotes={handleAskNotes}
-          onOpenSettings={() => setActiveModule("settings")}
+          onOpenSettings={handleManageCategories}
         />
       )}
       {activeModule === "chat" && (
@@ -83,7 +94,7 @@ export function App() {
       {activeModule === "graph" && (
         <Suspense
           fallback={
-            <div className="panel" role="status">
+            <div className="empty-state" role="status">
               <p className="muted">Loading graph...</p>
             </div>
           }
@@ -103,7 +114,7 @@ export function App() {
         />
       )}
       {activeModule === "settings" && (
-        <SettingsWorkspace apiBaseUrl={apiBaseUrl} status={status} />
+        <SettingsWorkspace apiBaseUrl={apiBaseUrl} status={status} initialTab={settingsTab} />
       )}
     </AppShell>
   );
