@@ -417,8 +417,10 @@ code {
   font-size: 14px;
 }
 
-.btn-block {
-  width: 100%;
+.btn-large {
+  min-height: 52px;
+  padding: 0 28px;
+  font-size: 16px;
 }
 
 .btn-glass {

@@ -1,3 +1,4 @@
+import { SegmentedControl } from "../../shared/components/SegmentedControl";
 import type { QuestionType, QuizSession } from "../../shared/types/learning";
 import type { Note } from "../../shared/types/note";
 import type { StudyScopeMode } from "../hooks/useLearning";
@@ -26,9 +27,9 @@ interface StudyScopeSelectorProps {
 }
 
 const QUESTION_TYPE_LABELS: ReadonlyArray<{ value: QuestionType; label: string }> = [
-  { value: "multiple_choice", label: "Multiple Choice" },
+  { value: "multiple_choice", label: "Multiple choice" },
   { value: "true_false", label: "True / False" },
-  { value: "short_answer", label: "Short Answer" },
+  { value: "short_answer", label: "Short answer" },
 ];
 
 export function StudyScopeSelector({
@@ -57,95 +58,76 @@ export function StudyScopeSelector({
   const hasNotes = availableNotes.length > 0;
 
   return (
-    <section className="card learning-scope-card">
-      <div className="card-header">
+    <section className="study-creator glass">
+      <div className="study-creator-header">
         <div>
-          <h2>Study Scope &amp; AI Generator</h2>
-          <p className="muted learning-subtitle">
-            Choose which notes or group to study, then generate a distraction-free quiz or editable
-            flashcard drafts.
+          <h2>Create from your notes</h2>
+          <p className="muted">
+            {availableNotes.length} {availableNotes.length === 1 ? "note" : "notes"} available
           </p>
         </div>
-        <span className="badge badge-neutral">
-          {availableNotes.length} {availableNotes.length === 1 ? "note" : "notes"} available
-        </span>
+        <SegmentedControl<StudyScopeMode>
+          label="Notes to study"
+          value={scopeMode}
+          disabled={isBusy}
+          onChange={onChangeScopeMode}
+          options={[
+            { value: "all", label: "All notes" },
+            { value: "group", label: "By group", disabled: availableGroups.length === 0 },
+            {
+              value: "documents",
+              label:
+                selectedDocumentIds.length > 0
+                  ? `Specific notes (${selectedDocumentIds.length})`
+                  : "Specific notes",
+              disabled: !hasNotes,
+            },
+          ]}
+        />
       </div>
 
-      <div className="learning-scope-controls">
-        <div className="scope-mode-group" role="group" aria-label="Study material scope">
-          <button
-            type="button"
-            className={`filter-pill ${scopeMode === "all" ? "filter-pill-active" : ""}`}
-            onClick={() => onChangeScopeMode("all")}
-            disabled={isBusy}
-          >
-            All Notes
-          </button>
-          <button
-            type="button"
-            className={`filter-pill ${scopeMode === "group" ? "filter-pill-active" : ""}`}
-            onClick={() => onChangeScopeMode("group")}
-            disabled={isBusy || availableGroups.length === 0}
-          >
-            By Group
-          </button>
-          <button
-            type="button"
-            className={`filter-pill ${scopeMode === "documents" ? "filter-pill-active" : ""}`}
-            onClick={() => onChangeScopeMode("documents")}
-            disabled={isBusy || !hasNotes}
-          >
-            Specific Notes ({selectedDocumentIds.length})
-          </button>
-        </div>
+      {scopeMode === "group" && (
+        <select
+          className="text-input scope-select"
+          aria-label="Group to study"
+          value={selectedGroup}
+          onChange={(event) => onChangeGroup(event.target.value)}
+          disabled={isBusy}
+        >
+          {availableGroups.map((group) => (
+            <option key={group} value={group}>
+              {group}
+            </option>
+          ))}
+        </select>
+      )}
 
-        {scopeMode === "group" && (
-          <div className="scope-detail-row">
-            <label className="scope-select-label">
-              <span className="muted">Group:</span>
-              <select
-                className="text-input scope-select"
-                value={selectedGroup}
-                onChange={(event) => onChangeGroup(event.target.value)}
+      {scopeMode === "documents" && (
+        <div className="pill-row pill-row-scroll" role="group" aria-label="Select notes">
+          {availableNotes.map((note) => {
+            const isSelected = selectedDocumentIds.includes(note.id);
+            return (
+              <button
+                key={note.id}
+                type="button"
+                className={`filter-pill ${isSelected ? "filter-pill-active" : ""}`}
+                aria-pressed={isSelected}
+                onClick={() => onToggleDocument(note.id)}
                 disabled={isBusy}
               >
-                {availableGroups.map((group) => (
-                  <option key={group} value={group}>
-                    {group}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-        )}
+                {note.title}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
-        {scopeMode === "documents" && (
-          <div className="scope-doc-pills learning-doc-pills">
-            {availableNotes.map((note) => {
-              const selected = selectedDocumentIds.includes(note.id);
-              return (
-                <button
-                  key={note.id}
-                  type="button"
-                  className={`filter-pill ${selected ? "filter-pill-active" : ""}`}
-                  onClick={() => onToggleDocument(note.id)}
-                  disabled={isBusy}
-                >
-                  {selected ? "✓ " : ""}
-                  {note.title}
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      <div className="learning-generator-grid">
-        <div className="learning-generator-box">
-          <div className="learning-generator-header">
-            <h3>Interactive Quiz</h3>
-            <label className="learning-count-label">
-              <span className="muted">Questions:</span>
+      <div className="study-creator-grid">
+        <div className="study-creator-column">
+          <div className="study-creator-row">
+            <h3>Quiz</h3>
+            <label>
+              <span className="field-label">Questions</span>
               <input
                 type="number"
                 min={1}
@@ -154,45 +136,43 @@ export function StudyScopeSelector({
                 onChange={(event) =>
                   onChangeQuestionCount(Math.max(1, Math.min(20, Number(event.target.value) || 1)))
                 }
-                className="text-input learning-number-input"
+                className="text-input"
                 disabled={isBusy}
               />
             </label>
           </div>
-
-          <div className="learning-type-pills" role="group" aria-label="Question types">
+          <div className="pill-row" role="group" aria-label="Question types">
             {QUESTION_TYPE_LABELS.map((item) => {
-              const active = selectedQuestionTypes.includes(item.value);
+              const isActive = selectedQuestionTypes.includes(item.value);
               return (
                 <button
                   key={item.value}
                   type="button"
-                  className={`filter-pill ${active ? "filter-pill-active" : ""}`}
+                  className={`filter-pill ${isActive ? "filter-pill-active" : ""}`}
+                  aria-pressed={isActive}
                   onClick={() => onToggleQuestionType(item.value)}
                   disabled={isBusy}
                 >
-                  {active ? "✓ " : ""}
                   {item.label}
                 </button>
               );
             })}
           </div>
-
           <button
             type="button"
-            className="btn-primary"
+            className="btn-light"
             onClick={onGenerateQuiz}
             disabled={isBusy || !hasNotes}
           >
-            {isGeneratingQuiz ? "Generating Quiz..." : "Generate Quiz"}
+            {isGeneratingQuiz ? "Generating quiz..." : "Generate quiz"}
           </button>
         </div>
 
-        <div className="learning-generator-box">
-          <div className="learning-generator-header">
-            <h3>AI Flashcard Drafts</h3>
-            <label className="learning-count-label">
-              <span className="muted">Cards:</span>
+        <div className="study-creator-column">
+          <div className="study-creator-row">
+            <h3>Flashcards</h3>
+            <label>
+              <span className="field-label">Cards</span>
               <input
                 type="number"
                 min={1}
@@ -201,42 +181,37 @@ export function StudyScopeSelector({
                 onChange={(event) =>
                   onChangeCardCount(Math.max(1, Math.min(30, Number(event.target.value) || 1)))
                 }
-                className="text-input learning-number-input"
+                className="text-input"
                 disabled={isBusy}
               />
             </label>
           </div>
-
-          <p className="muted learning-box-hint">
-            Review, edit, approve, or discard generated cards before saving them to an SM-2 study
-            deck.
-          </p>
-
+          <p className="muted">Review and edit each draft before saving it to a deck.</p>
           <button
             type="button"
-            className="btn-secondary"
+            className="btn-light"
             onClick={onGenerateDrafts}
             disabled={isBusy || !hasNotes}
           >
-            {isGeneratingDrafts ? "Drafting Flashcards..." : "Generate Flashcard Drafts"}
+            {isGeneratingDrafts ? "Generating drafts..." : "Generate drafts"}
           </button>
         </div>
       </div>
 
       {recentQuizzes.length > 0 && (
-        <div className="learning-recent-quizzes">
-          <span className="field-label">Recent Quizzes</span>
-          <div className="learning-recent-quiz-list">
+        <div className="recent-quizzes">
+          <span className="field-label">Recent quizzes</span>
+          <div className="pill-row">
             {recentQuizzes.slice(0, 5).map((quiz) => (
               <button
                 key={quiz.id}
                 type="button"
-                className="learning-recent-quiz-btn"
+                className="filter-pill"
                 onClick={() => onOpenQuiz(quiz.id)}
                 disabled={isBusy}
               >
-                <span className="learning-recent-quiz-title">{quiz.title}</span>
-                <span className="muted">{quiz.questions.length} Qs</span>
+                {quiz.title}
+                <span className="muted">{quiz.questions.length}</span>
               </button>
             ))}
           </div>

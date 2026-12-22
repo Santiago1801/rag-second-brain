@@ -1,11 +1,14 @@
 import { useState } from "react";
 
+import { Icon } from "../../shared/components/Icon";
 import type {
   QuizAttemptResult,
   QuizQuestion,
   QuizSession,
   StudyDeckSummary,
 } from "../../shared/types/learning";
+import { FocusHeader } from "./FocusHeader";
+import { SourceExcerpt } from "./SourceExcerpt";
 
 interface QuizPracticeViewProps {
   quiz: QuizSession;
@@ -22,11 +25,11 @@ interface QuizPracticeViewProps {
 function formatQuestionType(qtype: QuizQuestion["question_type"]): string {
   switch (qtype) {
     case "multiple_choice":
-      return "Multiple Choice";
+      return "Multiple choice";
     case "true_false":
-      return "True / False";
+      return "True or false";
     case "short_answer":
-      return "Short Answer";
+      return "Short answer";
   }
 }
 
@@ -97,77 +100,74 @@ export function QuizPracticeView({
     });
 
     return (
-      <section className="focus-shell">
-        <div className="focus-topbar">
-          <button type="button" className="btn-secondary btn-compact" onClick={onExit}>
-            &larr; Back to Learning Hub
-          </button>
-          <span className="focus-title">{quiz.title}</span>
-          <span className="badge badge-ok">{scorePercent}% Score</span>
-        </div>
-
-        <div className="card focus-card">
-          <h2 className="focus-heading">Quiz Complete</h2>
+      <>
+        <FocusHeader
+          backLabel="Learning"
+          title={quiz.title}
+          detail={`${answeredCount} of ${totalQuestions} answered`}
+          onBack={onExit}
+        />
+        <section className="focus-card glass">
+          <h1 className="focus-score">
+            {correctCount} of {totalQuestions}
+          </h1>
           <p className="muted">
-            You answered <strong>{correctCount}</strong> of <strong>{totalQuestions}</strong>{" "}
-            questions correctly ({answeredCount} answered).
+            {missedQuestions.length === 0
+              ? `You scored ${scorePercent}%.`
+              : `You scored ${scorePercent}%. Save the ones you missed to review them later.`}
           </p>
 
           {missedQuestions.length > 0 && (
-            <div className="quiz-mistakes-summary">
-              <h3>Review Mistakes ({missedQuestions.length})</h3>
-              <div className="quiz-mistakes-list">
-                {missedQuestions.map((question) => {
-                  const saved = Boolean(savedQuestionIds[question.id]);
-                  return (
-                    <div key={question.id} className="quiz-mistake-item">
-                      <div className="quiz-mistake-body">
-                        <strong>{question.prompt}</strong>
-                        <span className="muted">Correct answer: {question.correct_answer}</span>
-                      </div>
-                      <div className="quiz-mistake-actions">
-                        {question.document_id && (
-                          <button
-                            type="button"
-                            className="btn-secondary btn-xs"
-                            onClick={() => onOpenDocument(question.document_id as string)}
-                          >
-                            Open Note
-                          </button>
-                        )}
+            <ul className="quiz-mistakes" aria-label="Questions you missed">
+              {missedQuestions.map((question) => {
+                const saved = Boolean(savedQuestionIds[question.id]);
+                const documentId = question.document_id;
+                return (
+                  <li key={question.id} className="card">
+                    <strong>{question.prompt}</strong>
+                    <span className="text-ok">{question.correct_answer}</span>
+                    <div className="quiz-mistake-actions">
+                      <button
+                        type="button"
+                        className="link-btn"
+                        disabled={saved || savingCard}
+                        onClick={() => void handleSaveCard(question)}
+                      >
+                        {saved ? "Saved as flashcard" : "Save as flashcard"}
+                      </button>
+                      {documentId && (
                         <button
                           type="button"
-                          className="btn-primary btn-xs"
-                          disabled={saved || savingCard}
-                          onClick={() => void handleSaveCard(question)}
+                          className="link-btn link-btn-neutral"
+                          onClick={() => onOpenDocument(documentId)}
                         >
-                          {saved ? "Saved ✓" : "Save as Flashcard"}
+                          Open note
                         </button>
-                      </div>
+                      )}
                     </div>
-                  );
-                })}
-              </div>
-            </div>
+                  </li>
+                );
+              })}
+            </ul>
           )}
 
-          <div className="focus-footer-actions">
+          <div className="focus-actions">
             <button
               type="button"
-              className="btn-secondary"
+              className="btn-secondary btn-large"
               onClick={() => {
                 setCurrentIndex(0);
                 setShowSummary(false);
               }}
             >
-              Review Questions
+              Review questions
             </button>
-            <button type="button" className="btn-primary" onClick={onExit}>
+            <button type="button" className="btn-primary btn-large" onClick={onExit}>
               Done
             </button>
           </div>
-        </div>
-      </section>
+        </section>
+      </>
     );
   }
 
@@ -180,58 +180,52 @@ export function QuizPracticeView({
       : selectedOption.trim().length > 0);
 
   return (
-    <section className="focus-shell">
-      <div className="focus-topbar">
-        <button type="button" className="btn-secondary btn-compact" onClick={onExit}>
-          &larr; Exit Quiz
-        </button>
-        <div className="focus-progress-wrap">
-          <div className="focus-progress-meta">
-            <span>
-              Question {currentIndex + 1} of {totalQuestions}
-            </span>
-            <span className="muted">
-              Score: {correctCount}/{answeredCount}
-            </span>
-          </div>
-          <div className="progress-track" aria-hidden="true">
-            <div className="progress-fill" style={{ width: `${progressPercent}%` }} />
-          </div>
-        </div>
-        <span className="badge badge-neutral">
-          {formatQuestionType(currentQuestion.question_type)}
-        </span>
-      </div>
+    <>
+      <FocusHeader
+        backLabel="Exit quiz"
+        title={quiz.title}
+        detail={`${currentIndex + 1} of ${totalQuestions}`}
+        onBack={onExit}
+      />
 
-      <div className="card focus-card">
-        <h2 className="quiz-prompt">{currentQuestion.prompt}</h2>
+      <section className="focus-card glass">
+        <div className="progress-track" aria-hidden="true">
+          <div className="progress-fill" style={{ width: `${progressPercent}%` }} />
+        </div>
+        <p className="muted focus-meta">
+          <span>{formatQuestionType(currentQuestion.question_type)}</span>
+          {answeredCount > 0 && (
+            <span>
+              {correctCount} of {answeredCount} correct
+            </span>
+          )}
+        </p>
+        <h1 className="focus-prompt">{currentQuestion.prompt}</h1>
 
         {currentQuestion.question_type === "short_answer" ? (
-          <div className="quiz-short-answer-box">
-            <textarea
-              className="text-input quiz-short-textarea"
-              rows={3}
-              placeholder="Type your concise answer..."
-              value={currentAttempt ? currentAttempt.user_answer : shortAnswer}
-              onChange={(event) => setShortAnswer(event.target.value)}
-              disabled={Boolean(currentAttempt) || isSubmitting}
-            />
-          </div>
+          <textarea
+            className="text-input quiz-short-answer"
+            rows={3}
+            placeholder="Type your answer"
+            aria-label="Your answer"
+            value={currentAttempt ? currentAttempt.user_answer : shortAnswer}
+            onChange={(event) => setShortAnswer(event.target.value)}
+            disabled={Boolean(currentAttempt) || isSubmitting}
+          />
         ) : (
-          <div className="quiz-options-list">
+          <div className="quiz-options" role="group" aria-label="Answer options">
             {currentQuestion.options.map((option) => {
               const isSelected = currentAttempt
                 ? currentAttempt.user_answer === option
                 : selectedOption === option;
-              const isCorrectOption =
+              const isCorrect =
                 Boolean(currentAttempt) && currentQuestion.correct_answer === option;
-              const isWrongSelected =
-                Boolean(currentAttempt) && isSelected && !currentAttempt?.is_correct;
+              const isWrong = isSelected && currentAttempt?.is_correct === false && !isCorrect;
 
               let stateClass = "";
-              if (isCorrectOption) {
+              if (isCorrect) {
                 stateClass = "quiz-option-correct";
-              } else if (isWrongSelected) {
+              } else if (isWrong) {
                 stateClass = "quiz-option-wrong";
               } else if (isSelected) {
                 stateClass = "quiz-option-selected";
@@ -241,11 +235,14 @@ export function QuizPracticeView({
                 <button
                   key={option}
                   type="button"
-                  className={`quiz-option-btn ${stateClass}`}
+                  className={`quiz-option ${stateClass}`}
+                  aria-pressed={isSelected}
                   onClick={() => setSelectedOption(option)}
                   disabled={Boolean(currentAttempt) || isSubmitting}
                 >
-                  {option}
+                  <span>{option}</span>
+                  {isCorrect && <Icon name="check" size={20} />}
+                  {isWrong && <Icon name="close" size={20} />}
                 </button>
               );
             })}
@@ -253,96 +250,72 @@ export function QuizPracticeView({
         )}
 
         {!currentAttempt ? (
-          <div className="focus-footer-actions">
+          <div className="focus-actions">
             <button
               type="button"
-              className="btn-primary"
+              className="btn-primary btn-large"
               disabled={!canSubmit}
               onClick={() => void handleSubmit()}
             >
-              {isSubmitting ? "Checking..." : "Check Answer"}
+              {isSubmitting ? "Checking..." : "Check answer"}
             </button>
           </div>
         ) : (
-          <div
-            className={`quiz-feedback-panel ${
-              currentAttempt.is_correct ? "quiz-feedback-ok" : "quiz-feedback-error"
-            }`}
-          >
-            <div className="quiz-feedback-header">
-              <span
-                className={`badge ${currentAttempt.is_correct ? "badge-ok" : "badge-error"}`}
-              >
-                {currentAttempt.is_correct ? "Correct" : "Incorrect"}
-              </span>
+          <>
+            <div className="quiz-feedback" role="status">
+              <strong className={currentAttempt.is_correct ? "text-ok" : "text-error"}>
+                {currentAttempt.is_correct ? "Correct" : "Not quite"}
+              </strong>
               {!currentAttempt.is_correct && (
-                <span className="quiz-correct-label">
+                <p>
                   Correct answer: <strong>{currentAttempt.correct_answer}</strong>
-                </span>
+                </p>
               )}
+              <p>{currentAttempt.explanation}</p>
+              <SourceExcerpt
+                excerpt={currentAttempt.source_excerpt}
+                documentId={currentAttempt.document_id}
+                linkLabel={currentAttempt.document_title ?? "Open source note"}
+                onOpenDocument={onOpenDocument}
+              />
             </div>
 
-            <p className="quiz-explanation">{currentAttempt.explanation}</p>
-
-            {(currentAttempt.source_excerpt || currentAttempt.document_id) && (
-              <div className="source-citation-box">
-                <div className="source-citation-header">
-                  <span className="field-label">
-                    Source{currentAttempt.document_title ? `: ${currentAttempt.document_title}` : ""}
-                  </span>
-                  {currentAttempt.document_id && (
-                    <button
-                      type="button"
-                      className="btn-secondary btn-xs"
-                      onClick={() => onOpenDocument(currentAttempt.document_id as string)}
-                    >
-                      Open Source Note
-                    </button>
-                  )}
-                </div>
-                {currentAttempt.source_excerpt && (
-                  <blockquote className="source-excerpt-quote">
-                    {currentAttempt.source_excerpt}
-                  </blockquote>
-                )}
-              </div>
-            )}
-
-            <div className="quiz-feedback-footer">
-              <div className="quiz-save-card-group">
-                {decks.length > 0 && (
-                  <select
-                    className="text-input quiz-deck-select"
-                    aria-label="Target flashcard deck"
-                    value={targetDeckId}
-                    onChange={(event) => setTargetDeckId(event.target.value)}
-                    disabled={isSaved || savingCard}
-                  >
-                    <option value="">Quiz Mistakes (Auto Deck)</option>
-                    {decks.map((deck) => (
-                      <option key={deck.id} value={deck.id}>
-                        {deck.title}
-                      </option>
-                    ))}
-                  </select>
-                )}
+            <div className="focus-actions">
+              <div className="quiz-save-card">
                 <button
                   type="button"
-                  className={currentAttempt.is_correct ? "btn-secondary btn-compact" : "btn-primary btn-compact"}
+                  className="btn-secondary btn-large"
                   disabled={isSaved || savingCard}
                   onClick={() => void handleSaveCard(currentQuestion)}
                 >
-                  {isSaved ? "Saved as Flashcard ✓" : "Save as Flashcard"}
+                  {isSaved ? "Saved as flashcard" : "Save as flashcard"}
                 </button>
+                {decks.length > 0 && !isSaved && (
+                  <select
+                    className="text-input"
+                    aria-label="Deck for the new flashcard"
+                    value={targetDeckId}
+                    onChange={(event) => setTargetDeckId(event.target.value)}
+                    disabled={savingCard}
+                  >
+                    <option value="">Quiz Mistakes</option>
+                    {decks
+                      .filter((deck) => deck.title !== "Quiz Mistakes")
+                      .map((deck) => (
+                        <option key={deck.id} value={deck.id}>
+                          {deck.title}
+                        </option>
+                      ))}
+                  </select>
+                )}
               </div>
-
-              <button type="button" className="btn-primary" onClick={handleNext}>
-                {currentIndex + 1 < totalQuestions ? "Next Question →" : "View Summary"}
+              <button type="button" className="btn-primary btn-large" onClick={handleNext}>
+                {currentIndex + 1 < totalQuestions ? "Next question" : "See results"}
               </button>
             </div>
-          </div>
+          </>
         )}
-      </div>
-    </section>
+      </section>
+    </>
   );
 }
