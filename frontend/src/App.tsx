@@ -6,6 +6,7 @@ import { NotesWorkspace } from "./notes/NotesWorkspace";
 import { SettingsWorkspace } from "./settings/SettingsWorkspace";
 import { useSystemStatus } from "./settings/hooks/useSystemStatus";
 import { getApiBaseUrl } from "./shared/api/client";
+import { AppShell } from "./shared/components/AppShell";
 
 const GraphWorkspace = lazy(() =>
   import("./graph/GraphWorkspace").then((m) => ({ default: m.GraphWorkspace })),
@@ -16,9 +17,9 @@ type ModuleKey = "notes" | "chat" | "graph" | "learning" | "settings";
 const NAV_ITEMS: ReadonlyArray<{ id: ModuleKey; label: string }> = [
   { id: "notes", label: "Notes" },
   { id: "chat", label: "RAG Chat" },
-  { id: "graph", label: "Knowledge Graph" },
-  { id: "learning", label: "Learning Mode" },
-  { id: "settings", label: "Settings & Status" },
+  { id: "graph", label: "Graph" },
+  { id: "learning", label: "Learning" },
+  { id: "settings", label: "Settings" },
 ];
 
 export function App() {
@@ -51,66 +52,41 @@ export function App() {
     setStudyPreselectedDocIds([]);
   }, []);
 
-  const isWideModule =
-    activeModule === "notes" || activeModule === "chat" || activeModule === "graph";
-
   return (
-    <div className="app-shell">
-      <aside className="sidebar" aria-label="Workspace navigation">
-        <div className="brand">
-          <span className="brand-title">Second Brain</span>
-          <span className="brand-subtitle">Local RAG &amp; Learning</span>
-        </div>
-
-        <nav className="nav-list">
-          {NAV_ITEMS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`nav-item ${activeModule === item.id ? "nav-item-active" : ""}`}
-              onClick={() => setActiveModule(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
-        </nav>
-      </aside>
-
-      <main className={`content ${isWideModule ? "content-wide" : ""}`}>
-        {activeModule === "notes" && (
-          <NotesWorkspace
-            externalSelectedNoteId={targetNoteId}
-            onExternalNoteConsumed={handleExternalNoteConsumed}
-            onOpenSettings={() => setActiveModule("settings")}
-          />
-        )}
-        {activeModule === "chat" && <ChatWorkspace onOpenDocument={handleOpenDocument} />}
-        {activeModule === "graph" && (
-          <Suspense
-            fallback={
-              <div className="panel" role="status">
-                <p className="muted">Loading Knowledge Graph...</p>
-              </div>
-            }
-          >
-            <GraphWorkspace
-              onOpenDocument={handleOpenDocument}
-              onStartStudyFromGraph={handleStartStudyFromGraph}
-            />
-          </Suspense>
-        )}
-        {activeModule === "learning" && (
-          <LearningWorkspace
+    <AppShell navItems={NAV_ITEMS} activeItem={activeModule} onNavigate={setActiveModule}>
+      {activeModule === "notes" && (
+        <NotesWorkspace
+          externalSelectedNoteId={targetNoteId}
+          onExternalNoteConsumed={handleExternalNoteConsumed}
+          onOpenSettings={() => setActiveModule("settings")}
+        />
+      )}
+      {activeModule === "chat" && <ChatWorkspace onOpenDocument={handleOpenDocument} />}
+      {activeModule === "graph" && (
+        <Suspense
+          fallback={
+            <div className="panel" role="status">
+              <p className="muted">Loading graph...</p>
+            </div>
+          }
+        >
+          <GraphWorkspace
             onOpenDocument={handleOpenDocument}
-            preselectedDocumentIds={studyPreselectedDocIds}
-            preselectionNonce={studyPreselectionNonce}
-            onPreselectionConsumed={handlePreselectionConsumed}
+            onStartStudyFromGraph={handleStartStudyFromGraph}
           />
-        )}
-        {activeModule === "settings" && (
-          <SettingsWorkspace apiBaseUrl={apiBaseUrl} status={status} />
-        )}
-      </main>
-    </div>
+        </Suspense>
+      )}
+      {activeModule === "learning" && (
+        <LearningWorkspace
+          onOpenDocument={handleOpenDocument}
+          preselectedDocumentIds={studyPreselectedDocIds}
+          preselectionNonce={studyPreselectionNonce}
+          onPreselectionConsumed={handlePreselectionConsumed}
+        />
+      )}
+      {activeModule === "settings" && (
+        <SettingsWorkspace apiBaseUrl={apiBaseUrl} status={status} />
+      )}
+    </AppShell>
   );
 }
