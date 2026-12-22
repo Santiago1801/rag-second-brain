@@ -117,4 +117,5 @@ Este repositorio documenta paso a paso cada fase para poder reconstruir el proye
 | [docs/04-modo-aprendizaje-y-sm2.md](docs/04-modo-aprendizaje-y-sm2.md) | Modo aprendizaje activo: cuestionarios validados (JSON + Pydantic), flashcards editables, mazos y algoritmo **SM-2**. |
 | [docs/05-grafo-hibrido-red-neuronal.md](docs/05-grafo-hibrido-red-neuronal.md) | Grafo híbrido ("Vista Red Neuronal"): centroides L2, caché semántica en PostgreSQL, Canvas `react-force-graph-2d` y estudio por clústeres. |
 | [docs/06-respaldos-y-publicacion.md](docs/06-respaldos-y-publicacion.md) | Parser `.docx` (OCP), respaldos manuales `.zip` con protección *Zip Slip*, configuración dinámica de IA (LM Studio / OpenAI / NVIDIA NIM) y checklist open-source. |
+| [docs/08-interfaz-cristal.md](docs/08-interfaz-cristal.md) | Interfaz "Cristal": tokens CSS, fondo de estrellas, navegación, pantallas de estudio sin distracciones y estructura del frontend. |
 | [AGENTS.md](AGENTS.md) | Contrato de Arquitectura Hexagonal, principios SOLID y reglas de calidad del proyecto. |
