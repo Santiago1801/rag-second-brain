@@ -193,6 +193,13 @@ export function BackupRestorePanel({
             </div>
           ) : null}
 
+          {importResult.safety_backup_path ? (
+            <p className="muted">
+              Your previous data was saved to{" "}
+              <code>data/{importResult.safety_backup_path}</code> before restoring.
+            </p>
+          ) : null}
+
           <dl className="backup-metrics-grid">
             <div className="backup-metric">
               <dt>Documents</dt>

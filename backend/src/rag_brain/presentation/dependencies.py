@@ -91,7 +91,10 @@ from rag_brain.infrastructure.db.postgres_learning_repository import (
 from rag_brain.infrastructure.db.postgres_note_repository import PostgresNoteRepository
 from rag_brain.infrastructure.db.session import create_session_factory
 from rag_brain.infrastructure.parsers.document_parsers import DocumentParserRegistry
-from rag_brain.infrastructure.storage.local_backup_storage import LocalBackupFileStorage
+from rag_brain.infrastructure.storage.local_backup_storage import (
+    LocalBackupFileStorage,
+    LocalSafetyBackupStorage,
+)
 from rag_brain.infrastructure.storage.local_import_storage import LocalImportStorage
 from rag_brain.infrastructure.storage.local_note_storage import LocalMarkdownNoteStorage
 from rag_brain.presentation.uploads import megabytes
@@ -608,6 +611,7 @@ def get_import_backup_use_case(
         backup_files_port=_get_backup_file_storage(settings.data_dir),
         reindex_use_case=get_reindex_all_documents_use_case(settings),
         rebuild_graph_use_case=get_rebuild_semantic_graph_cache_use_case(settings),
+        safety_backup_port=LocalSafetyBackupStorage(data_dir=Path(settings.data_dir)),
         limits=ArchiveLimits(
             max_entries=settings.max_backup_entries,
             max_entry_bytes=megabytes(settings.max_backup_uncompressed_mb),

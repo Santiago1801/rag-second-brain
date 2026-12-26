@@ -134,6 +134,14 @@ class InvalidBackupArchiveError(DomainError):
     """Raised when a backup ZIP archive is malformed, incomplete, or unsafe."""
 
 
+class BackupRestoreFailedError(DomainError):
+    """Raised when a restore could not be completed; the message says where the safety backup is."""
+
+
+class FileSwapRollbackError(DomainError):
+    """Raised when undoing a failed folder swap also fails; previous files are left in place."""
+
+
 class PayloadTooLargeError(DomainError):
     """Raised when an upload or its decompressed contents exceed the configured size limits."""
 

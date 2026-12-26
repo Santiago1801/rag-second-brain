@@ -33,10 +33,18 @@ PostgreSQL (8 tablas lógicas, sin document_chunks ni graph_semantic_edges)
 Archivo .zip subido
   └── ImportBackupUseCase
         ├── 1. Valida integridad ZIP + manifest.json + database.json
-        ├── 2. Bloquea Zip Slip (.., rutas absolutas, unidades Windows, rutas fuera de files/notes|imports)
-        ├── 3. Restaura 8 tablas en una sola transacción (documents.indexing_status = "pending")
-        ├── 4. Reemplaza data/notes/ y data/imports/ preservando .gitkeep y data/settings.json
-        └── 5. Si reindex=true: reindexa vectores y reconstruye caché semántica
+        ├── 2. Bloquea Zip Slip y zip bombs (rutas inseguras, entradas y tamaños fuera de límite)
+        ├── 3. Guarda tu estado ACTUAL en data/backups/pre-restore-YYYYMMDD-HHMMSS.zip
+        │      (conserva los 5 más recientes). Si no puede guardarlo, aborta sin cambiar nada.
+        ├── 4. Escribe los archivos nuevos en data/.restore-staging/ (lo visible no cambia)
+        ├── 5. Restaura 8 tablas en una sola transacción (documents.indexing_status = "pending")
+        │      └── Si falla: rollback de la base y se descarta el staging
+        ├── 6. Intercambia carpetas con renombres: notes/ → .restore-previous/, staging → notes/
+        │      └── Si falla: deshace los renombres, vuelve a cargar la base anterior y responde
+        │          HTTP 500 indicando la ruta del respaldo de seguridad. Si ni siquiera puede
+        │          deshacer los renombres, NO borra data/.restore-previous/ y el mensaje pide
+        │          recuperar los archivos a mano desde ahí o desde el respaldo de seguridad.
+        └── 7. Si reindex=true: reindexa vectores y reconstruye caché semántica
                └── Si LM Studio/IA está offline: conserva todos los datos restaurados y devuelve `reindex_warning`
 ```
 
@@ -46,6 +54,7 @@ Archivo .zip subido
 |---|---|---|
 | **Exportación lógica en JSON sin embeddings (`includes_embeddings: false`)** | Los vectores (`document_chunks`) y la caché semántica (`graph_semantic_edges`) ocupan decenas de megabytes y dependen del modelo de embeddings activo. Excluirlos genera respaldos livianos, legibles y portables entre máquinas o proveedores, regenerando los vectores al restaurar. | Usar `pg_dump` binario completo (acoplado a la versión exacta de PostgreSQL/`pgvector`, archivos pesados e imposibles de restaurar con otro modelo de embeddings). |
 | **Protección estricta contra *Zip Slip* en dos capas** | Tanto `ImportBackupUseCase` (al inspeccionar miembros del `.zip`) como `LocalBackupFileStorage` (al resolver rutas con `Path.is_relative_to`) rechazan `..`, rutas absolutas, barras invertidas, letras de unidad Windows (`C:`) y cualquier archivo fuera de `files/notes/` o `files/imports/`, devolviendo HTTP `400`. | Extraer el archivo con `ZipFile.extractall()` directamente sobre `data/` (vulnerabilidad clásica de sobrescritura de archivos fuera del directorio destino). |
+| **Restauración atómica con respaldo de seguridad previo** | Restaurar borra todo lo actual. Antes, la base se confirmaba primero y los archivos se escribían después: si fallaba el disco a mitad de camino, quedaban notas en la base sin su archivo y no había forma de volver atrás. Ahora el caso de uso sigue un orden que siempre deja un estado coherente: respaldo previo (`SafetyBackupStoragePort`) → archivos en *staging* (`stage_user_files`) → transacción de la base → intercambio de carpetas por renombre (`commit_staged_files`, casi instantáneo dentro del mismo disco). Si el intercambio falla, se aplica una **compensación**: se vuelve a cargar el snapshot anterior en la base y se lanza `BackupRestoreFailedError` (HTTP `500`) con la ruta del respaldo. `data/backups/` está dentro de `data/*`, así que Git la ignora y tampoco se incluye en nuevos respaldos. Si un restore anterior quedó interrumpido y dejó archivos en `data/.restore-previous/`, el siguiente restore se niega a continuar en lugar de borrarlos (podrían ser la única copia). Limitación conocida: no hay bloqueo entre restores simultáneos; para una app personal de un solo usuario no se justifica. | Escribir archivos directamente sobre `data/notes/` después del commit (estado mixto ante cualquier error) o una transacción distribuida (2PC) entre PostgreSQL y el sistema de archivos (complejidad desproporcionada para una app personal). |
 | **Tolerancia ante IA offline durante la restauración** | Si el usuario restaura un respaldo en una máquina nueva antes de iniciar LM Studio, la base relacional y los archivos locales se restauran por completo y el fallo de conexión se captura en `reindex_warning` para reindexar después desde la UI. | Abortar o revertir la restauración completa si el proveedor de embeddings no responde (mala experiencia en escenarios local-first). |
 | **Enmascaramiento de API keys y aislamiento en `data/settings.json`** | `mask_api_key()` impide que las claves completas regresen en respuestas `GET`/`PUT`. Cuando el formulario deja el campo de API key en blanco, `UpdateAISettingsUseCase` (y la prueba de conexión) reutiliza la clave almacenada **solo si la `base_url` no cambió** (`resolve_api_key()`); si apunta a otro host, se usa una clave vacía y hay que escribirla de nuevo. Así nadie puede redirigir la URL a un servidor propio para recibir tu clave en el header `Authorization`. El archivo `data/settings.json` queda excluido por `data/*` en `.gitignore` y nunca se empaqueta en respaldos `.zip`. | Guardar API keys en PostgreSQL (se filtrarían en respaldos lógicos) o exigir editar `.env` y reiniciar Docker cada vez que se prueba un modelo distinto. |
 | **Límites de tamaño y protección contra *zip bombs* (HTTP `413`)** | Sin límites, un archivo de pocos KB que se descomprime a varios GB (*zip bomb*) o un upload gigante agotan la memoria y tumban el backend. Hay tres capas: (1) `read_upload_limited()` (`presentation/uploads.py`) lee el upload en bloques de 1 MB y corta apenas supera `MAX_DOCUMENT_UPLOAD_MB` (50) o `MAX_BACKUP_UPLOAD_MB` (500); (2) `ImportBackupUseCase` revisa con `ArchiveLimits` la cantidad de entradas (`MAX_BACKUP_ENTRIES`, 20000) y el tamaño descomprimido declarado de cada entrada y del total (`MAX_BACKUP_UNCOMPRESSED_MB`, 1024) **antes** de descomprimir y antes de tocar la base; `zipfile` nunca lee más allá del `file_size` declarado, así que la cabecera no se puede usar para engañar el chequeo; (3) `DocxParser` aplica lo mismo al `.docx` (que también es un ZIP) con un tope de 200 MB descomprimidos. Todas lanzan `PayloadTooLargeError`, que `main.py` traduce a `413`. | Confiar en `await file.read()` sin tope y en `archive.read()` sin mirar tamaños (cualquier upload o backup malicioso deja al proceso sin memoria). |
@@ -116,6 +125,8 @@ uv run python -m alembic history
 ```
 
 Los límites de tamaño se verifican en `tests/unit/test_upload_limits.py`: generan en memoria un *zip bomb* (1 MB de ceros comprimido a ~1 KB), un backup con demasiadas entradas y un `.docx` sobredimensionado, y comprueban que se rechazan con `PayloadTooLargeError` **sin** llegar a restaurar la base ni a escribir archivos.
+
+La restauración atómica se verifica en `tests/unit/test_atomic_restore.py`: simula fallos en cada etapa (respaldo previo, staging, base de datos e intercambio de carpetas) y comprueba que siempre queda un estado coherente, incluido el *rollback* real de renombres sobre disco.
 
 ### Paso 3 — Verificar tipos estrictos y compilación de producción en frontend
 

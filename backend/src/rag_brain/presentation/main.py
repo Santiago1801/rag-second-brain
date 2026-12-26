@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from rag_brain.domain.exceptions import (
+    BackupRestoreFailedError,
     ConfigurationError,
     ConversationNotFoundError,
     DeckNotFoundError,
@@ -193,6 +194,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         exc: InvalidBackupArchiveError,
     ) -> JSONResponse:
         return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+    @app.exception_handler(BackupRestoreFailedError)
+    async def handle_backup_restore_failed_error(
+        _request: Request,
+        exc: BackupRestoreFailedError,
+    ) -> JSONResponse:
+        return JSONResponse(status_code=500, content={"detail": str(exc)})
 
     @app.exception_handler(PayloadTooLargeError)
     async def handle_payload_too_large_error(

@@ -53,9 +53,20 @@ class RecordingFilePort:
     def list_user_files(self) -> list[tuple[str, bytes]]:
         return []
 
-    def replace_user_files(self, files: Sequence[tuple[str, bytes]]) -> int:
+    def stage_user_files(self, files: Sequence[tuple[str, bytes]]) -> int:
         self.replace_calls += 1
         return len(files)
+
+    def commit_staged_files(self) -> None:
+        return None
+
+    def discard_staged_files(self) -> None:
+        return None
+
+
+class InMemorySafetyStorage:
+    def save_safety_backup(self, filename: str, zip_bytes: bytes) -> str:
+        return f"backups/{filename}"
 
 
 class UnusedReindexRunner:
@@ -88,6 +99,7 @@ def _run_import(
         file_port,
         UnusedReindexRunner(),
         UnusedGraphRebuilder(),
+        safety_backup_port=InMemorySafetyStorage(),
         limits=limits,
     )
     with pytest.raises(PayloadTooLargeError):
@@ -139,6 +151,7 @@ def test_backup_import_within_limits_still_restores() -> None:
         file_port,
         UnusedReindexRunner(),
         UnusedGraphRebuilder(),
+        safety_backup_port=InMemorySafetyStorage(),
         limits=ArchiveLimits(max_entries=10, max_entry_bytes=1024, max_total_bytes=10_000),
     ).execute(_backup_zip({"files/notes/a.md": b"# ok"}), reindex=False)
 

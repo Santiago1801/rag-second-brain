@@ -48,3 +48,4 @@ class BackupImportResult:
     files_restored: int
     reindexed_documents: int
     reindex_warning: str | None = None
+    safety_backup_path: str | None = None

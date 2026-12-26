@@ -19,12 +19,28 @@ class BackupDataPort(Protocol):
 
 
 class BackupFileArchivePort(Protocol):
-    """Port for reading and replacing local user files under `notes/` and `imports/`."""
+    """Port for reading user files and replacing them in two phases (stage, then commit)."""
 
     def list_user_files(self) -> list[tuple[str, bytes]]:
         """List relative POSIX paths and raw bytes for all user notes and imports."""
         ...
 
-    def replace_user_files(self, files: Sequence[tuple[str, bytes]]) -> int:
-        """Replace user files under `notes/` and `imports/` and return files written."""
+    def stage_user_files(self, files: Sequence[tuple[str, bytes]]) -> int:
+        """Validate and write files to a staging area without touching live files."""
+        ...
+
+    def commit_staged_files(self) -> None:
+        """Swap staged files in place of live ones; undo the partial swap on failure."""
+        ...
+
+    def discard_staged_files(self) -> None:
+        """Delete any staged files, leaving live files untouched."""
+        ...
+
+
+class SafetyBackupStoragePort(Protocol):
+    """Port for keeping an automatic backup of the current state before a restore."""
+
+    def save_safety_backup(self, filename: str, zip_bytes: bytes) -> str:
+        """Persist the archive and return its path relative to the data directory."""
         ...
