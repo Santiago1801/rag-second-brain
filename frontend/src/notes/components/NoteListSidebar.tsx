@@ -1,9 +1,12 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
+import { Icon } from "../../shared/components/Icon";
 import type { GroupCategory } from "../../shared/types/group";
 import type { Note } from "../../shared/types/note";
 import { DEFAULT_GROUP_NAME } from "../utils/metadataHelpers";
+import { buildNoteFolders, noteFolderKey } from "../utils/noteFolders";
 import { GroupSelector } from "./GroupSelector";
+import { NoteListItem } from "./NoteListItem";
 
 const DEFAULT_DOT_COLOR = "#8a8d98";
 
@@ -17,22 +20,13 @@ interface NoteListSidebarProps {
   isLoading: boolean;
   isImporting: boolean;
   isReindexing: boolean;
+  isBusy: boolean;
   onSelectGroup: (group: string | null) => void;
   onManageGroups?: () => void;
   onSelectNote: (note: Note) => void;
+  onDeleteNote: (note: Note) => Promise<void>;
   onImportFile: (file: File, groupName: string) => Promise<void>;
   onReindexAll: () => Promise<void>;
-}
-
-function describeNote(note: Note): string {
-  const details = [note.group_name];
-  if (note.source_type === "import") {
-    details.push("Import");
-  }
-  if (note.indexing_status !== "indexed") {
-    details.push(note.indexing_status === "failed" ? "Index failed" : "Pending");
-  }
-  return details.join(" · ");
 }
 
 function matchesSearch(note: Note, search: string): boolean {
@@ -55,9 +49,11 @@ export function NoteListSidebar({
   isLoading,
   isImporting,
   isReindexing,
+  isBusy,
   onSelectGroup,
   onManageGroups,
   onSelectNote,
+  onDeleteNote,
   onImportFile,
   onReindexAll,
 }: NoteListSidebarProps) {
@@ -69,6 +65,30 @@ export function NoteListSidebar({
     () => notes.filter((note) => matchesSearch(note, search)),
     [notes, search],
   );
+
+  const folders = useMemo(() => buildNoteFolders(visibleNotes, groups), [visibleNotes, groups]);
+  const [openFolders, setOpenFolders] = useState<ReadonlySet<string>>(new Set());
+  const isSearching = search.trim().length > 0;
+
+  const activeGroup = notes.find((note) => note.id === activeNoteId)?.group_name;
+  const activeFolderKey = activeGroup === undefined ? null : noteFolderKey(activeGroup);
+
+  // Reveal the open note, for example after a wikilink jump or a category change.
+  useEffect(() => {
+    if (activeFolderKey !== null) {
+      setOpenFolders((current) => new Set(current).add(activeFolderKey));
+    }
+  }, [activeFolderKey, activeNoteId]);
+
+  const toggleFolder = (key: string) => {
+    setOpenFolders((current) => {
+      const next = new Set(current);
+      if (!next.delete(key)) {
+        next.add(key);
+      }
+      return next;
+    });
+  };
 
   const colorByGroupLower = useMemo(() => {
     const map = new Map<string, string>();
@@ -143,30 +163,47 @@ export function NoteListSidebar({
         ) : visibleNotes.length === 0 ? (
           <p className="empty-state">No notes match your search.</p>
         ) : (
-          visibleNotes.map((note) => {
-            const isSelected = !isNewDraft && activeNoteId === note.id;
+          folders.map((folder) => {
+            const isOpen = isSearching || openFolders.has(folder.key);
             return (
-              <button
-                key={note.id}
-                type="button"
-                className={`list-row ${isSelected ? "list-row-active" : ""}`}
-                aria-current={isSelected ? "true" : undefined}
-                title={note.tags.map((tag) => `#${tag}`).join(" ") || undefined}
-                onClick={() => onSelectNote(note)}
-              >
-                <span
-                  className="group-color-dot"
-                  style={{
-                    backgroundColor:
-                      colorByGroupLower.get(note.group_name.toLowerCase()) ?? DEFAULT_DOT_COLOR,
-                  }}
-                  aria-hidden="true"
-                />
-                <span className="list-row-text">
-                  <span className="list-row-title">{note.title}</span>
-                  <span className="list-row-meta">{describeNote(note)}</span>
-                </span>
-              </button>
+              <section key={folder.key} className="note-folder" aria-label={folder.name}>
+                <button
+                  type="button"
+                  className="note-folder-toggle"
+                  aria-expanded={isOpen}
+                  disabled={isSearching}
+                  onClick={() => toggleFolder(folder.key)}
+                >
+                  <span
+                    className={`note-folder-chevron ${isOpen ? "note-folder-chevron-open" : ""}`}
+                  >
+                    <Icon name="chevron-right" size={14} />
+                  </span>
+                  <span
+                    className="group-color-dot"
+                    style={{
+                      backgroundColor: colorByGroupLower.get(folder.key) ?? DEFAULT_DOT_COLOR,
+                    }}
+                    aria-hidden="true"
+                  />
+                  <span className="note-folder-name">{folder.name}</span>
+                  <span className="muted">{folder.notes.length}</span>
+                </button>
+                {isOpen && (
+                  <div className="note-folder-items">
+                    {folder.notes.map((note) => (
+                      <NoteListItem
+                        key={note.id}
+                        note={note}
+                        isSelected={!isNewDraft && activeNoteId === note.id}
+                        disabled={isBusy || isImporting || isReindexing}
+                        onSelect={onSelectNote}
+                        onDelete={onDeleteNote}
+                      />
+                    ))}
+                  </div>
+                )}
+              </section>
             );
           })
         )}

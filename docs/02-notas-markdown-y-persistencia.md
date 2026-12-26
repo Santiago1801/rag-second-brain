@@ -264,3 +264,34 @@ npm run build
 En la interfaz (`http://localhost:5173`):
 1. En **Settings & Status → Categories & Groups** (o pulsando **Manage** en la barra lateral de Notes), crea una categoría nueva (ej. `Architecture`), vuelve a **Notes** y verifica que aparece en los filtros y en el selector del editor e importador con su color y descripción.
 2. En el editor, agrega etiquetas existentes desde el desplegable de **Tags** y escribe una nueva presionando `Enter` o `,`; comprueba que se muestran como badges removibles y aparecen en la tarjeta lateral al guardar.
+
+---
+
+## 6. Actualización: carpetas por categoría, borrado desde la lista y guardado directo de la categoría
+
+### Qué cambió
+
+- **Carpetas desplegables**: la lista lateral agrupa las notas por categoría, en el orden del catálogo, con su color y la cantidad de notas. Solo se abre automáticamente la carpeta de la nota activa. Al buscar, se muestran abiertas todas las carpetas con resultados.
+- **Borrado desde la lista**: cada nota tiene un botón de papelera con confirmación en la misma fila. Borrar una nota que no está abierta conserva lo que se esté editando.
+- **Guardado directo de la categoría**: al elegir una categoría en una nota existente, se guarda en el momento. Si hay cambios sin guardar en título, etiquetas o contenido, siguen pendientes hasta pulsar **Save**. En una nota nueva, la categoría se guarda al pulsar **Create**.
+
+### Por qué se diseñó así
+
+| Decisión | Motivo | Alternativa descartada |
+|---|---|---|
+| Enviar solo `group_name` en `PUT /api/v1/notes/{id}` | El endpoint ya admite actualizaciones parciales, así que no se guarda texto a medio escribir. | Guardar la nota completa al cambiar la categoría. |
+| Agrupar con la función pura `buildNoteFolders` | Separa la regla de agrupación de la interfaz (SRP) y no requiere cambios en la API. | Agrupar dentro del componente o crear un endpoint nuevo. |
+
+### Archivos
+
+- `frontend/src/notes/utils/noteFolders.ts` *(nuevo)*: agrupa las notas por categoría.
+- `frontend/src/notes/components/NoteListItem.tsx` *(nuevo)*: fila de nota con borrado y confirmación.
+- `frontend/src/notes/components/NoteListSidebar.tsx`: carpetas desplegables.
+- `frontend/src/notes/hooks/useNotes.ts`: operaciones `changeCategory` y `removeNote`.
+
+### Verificación
+
+1. Ejecuta `npm run build` en `frontend/`.
+2. En **Notes**, abre y cierra carpetas, y busca una nota que esté en una carpeta cerrada.
+3. Edita el contenido de una nota sin guardar y cambia su categoría: la nota pasa a la otra carpeta y el editor sigue mostrando `Unsaved changes`.
+4. Borra desde la lista otra nota distinta: el texto sin guardar se conserva.

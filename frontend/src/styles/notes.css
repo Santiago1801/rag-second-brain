@@ -41,6 +41,88 @@
   background-color: var(--accent);
 }
 
+.note-folder-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: var(--control-height);
+  padding: 6px 14px 6px 8px;
+  border: 0;
+  border-radius: 14px;
+  background-color: transparent;
+  color: var(--text);
+  font-weight: 600;
+  text-align: left;
+}
+
+.note-folder-toggle:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+.note-folder-toggle:disabled {
+  cursor: default;
+}
+
+.note-folder-chevron {
+  display: inline-flex;
+  transition: transform 0.15s ease;
+}
+
+.note-folder-chevron-open {
+  transform: rotate(90deg);
+}
+
+.note-folder-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.note-folder-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-left: 14px;
+  padding-left: 8px;
+  border-left: 1px solid var(--divider);
+}
+
+.note-item {
+  position: relative;
+}
+
+.note-item .list-row {
+  min-height: var(--control-height);
+  padding-right: 50px;
+}
+
+.note-item-delete {
+  position: absolute;
+  top: 50%;
+  right: 3px;
+  color: var(--text-muted);
+  transform: translateY(-50%);
+}
+
+.note-item-delete:hover:not(:disabled) {
+  color: var(--error-text);
+}
+
+.note-item-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 18px;
+  background-color: var(--field);
+}
+
+.note-item-confirm-actions {
+  display: flex;
+  gap: 8px;
+}
+
 .import-box {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

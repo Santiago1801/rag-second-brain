@@ -88,9 +88,11 @@ export function NotesWorkspace({
         isLoading={state.isLoading}
         isImporting={state.isImporting}
         isReindexing={state.isReindexing}
+        isBusy={state.isSaving || state.isDeleting || state.isIndexing}
         onSelectGroup={state.setSelectedGroup}
         onManageGroups={onOpenSettings}
         onSelectNote={state.selectNote}
+        onDeleteNote={state.removeNote}
         onImportFile={state.importFile}
         onReindexAll={state.reindexAll}
       />
@@ -125,11 +127,12 @@ export function NotesWorkspace({
           error={state.error}
           feedback={state.feedback}
           onUpdateDraft={state.updateDraft}
+          onChangeCategory={state.changeCategory}
           onManageGroups={onOpenSettings}
           onRegisterTag={state.registerTag}
           onSave={state.saveNote}
           onIndex={state.indexActiveNote}
-          onDelete={state.deleteActiveNote}
+          onDelete={state.removeNote}
           onDismissBanner={state.dismissBanner}
           wikilinks={wikilinks}
           onShowConnections={() => setView("connections")}

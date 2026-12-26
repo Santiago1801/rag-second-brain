@@ -53,7 +53,8 @@ export interface NotesWorkspaceState {
   registerTag: (rawTag: string) => string;
   updateDraft: (patch: Partial<NoteDraft>) => void;
   saveNote: (overrides?: { tags?: string[] }) => Promise<void>;
-  deleteActiveNote: () => Promise<void>;
+  changeCategory: (groupName: string) => Promise<void>;
+  removeNote: (note: Note) => Promise<void>;
   importFile: (file: File, groupName: string) => Promise<void>;
   indexActiveNote: () => Promise<void>;
   reindexAll: () => Promise<void>;
@@ -111,6 +112,10 @@ export function useNotes(options?: UseNotesOptions): NotesWorkspaceState {
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
+  // Read after awaits, when the user may already have opened another note.
+  const activeNoteIdRef = useRef<string | null>(null);
+  activeNoteIdRef.current = activeNote?.id ?? null;
+
   const pendingPreferredNoteIdRef = useRef<string | null>(externalSelectedNoteId);
 
   const groups = useMemo(
@@ -129,7 +134,7 @@ export function useNotes(options?: UseNotesOptions): NotesWorkspaceState {
   const loadNotes = useCallback(
     async (
       groupFilter: string | null,
-      loadOptions?: { preferredNoteId?: string | null; keepNewDraft?: boolean; signal?: AbortSignal },
+      loadOptions?: { preferredNoteId?: string | null; keepEditor?: boolean; signal?: AbortSignal },
     ) => {
       setIsLoading(true);
       setError(null);
@@ -149,7 +154,7 @@ export function useNotes(options?: UseNotesOptions): NotesWorkspaceState {
             : response.items.flatMap((item) => item.tags);
         setBackendTags(resolvedTags);
 
-        if (loadOptions?.keepNewDraft) {
+        if (loadOptions?.keepEditor) {
           return;
         }
 
@@ -354,27 +359,60 @@ export function useNotes(options?: UseNotesOptions): NotesWorkspaceState {
     [activeNote, draft, isNewDraft, loadNotes, selectedGroup],
   );
 
-  const deleteActiveNote = useCallback(async () => {
-    if (activeNote === null) {
-      return;
-    }
+  const changeCategory = useCallback(
+    async (groupName: string) => {
+      const nextGroup = normalizeGroupName(groupName) || DEFAULT_GROUP_NAME;
+      if (isNewDraft || activeNote === null) {
+        updateDraft({ groupName: nextGroup });
+        return;
+      }
+      if (nextGroup === activeNote.group_name) {
+        return;
+      }
 
-    setIsDeleting(true);
-    setError(null);
-    setFeedback(null);
+      setIsSaving(true);
+      setError(null);
+      setFeedback(null);
 
-    try {
-      const deletedTitle = activeNote.title;
-      await deleteNote(activeNote.id);
-      await loadNotes(selectedGroup);
-      setFeedback(`Deleted "${deletedTitle}".`);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to delete note.";
-      setError(message);
-    } finally {
-      setIsDeleting(false);
-    }
-  }, [activeNote, loadNotes, selectedGroup]);
+      try {
+        // Only the category is sent, so unsaved title, tag or content edits stay in the draft.
+        const saved = await updateNote(activeNote.id, { group_name: nextGroup });
+        if (activeNoteIdRef.current === saved.id) {
+          setActiveNote(saved);
+          updateDraft({ groupName: saved.group_name });
+        }
+        await loadNotes(selectedGroup, { keepEditor: true });
+        setFeedback(`Category saved: ${saved.group_name}.`);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Failed to save category.";
+        setError(message);
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [activeNote, isNewDraft, loadNotes, selectedGroup, updateDraft],
+  );
+
+  const removeNote = useCallback(
+    async (note: Note) => {
+      setIsDeleting(true);
+      setError(null);
+      setFeedback(null);
+
+      try {
+        await deleteNote(note.id);
+        // Deleting a note that is not open must not replace what is being edited.
+        await loadNotes(selectedGroup, { keepEditor: activeNoteIdRef.current !== note.id });
+        setFeedback(`Deleted "${note.title}".`);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Failed to delete note.";
+        setError(message);
+      } finally {
+        setIsDeleting(false);
+      }
+    },
+    [loadNotes, selectedGroup],
+  );
 
   const importFile = useCallback(
     async (file: File, groupName: string) => {
@@ -455,7 +493,7 @@ export function useNotes(options?: UseNotesOptions): NotesWorkspaceState {
       const summary = await reindexAllDocuments(true);
       await loadNotes(selectedGroup, {
         preferredNoteId: activeNote?.id ?? null,
-        keepNewDraft: isNewDraft,
+        keepEditor: isNewDraft,
       });
       setFeedback(
         `Reindexed ${summary.indexed_documents}/${summary.total_documents} documents ` +
@@ -473,7 +511,7 @@ export function useNotes(options?: UseNotesOptions): NotesWorkspaceState {
   const refresh = useCallback(async () => {
     await loadNotes(selectedGroup, {
       preferredNoteId: activeNote?.id ?? null,
-      keepNewDraft: isNewDraft,
+      keepEditor: isNewDraft,
     });
   }, [activeNote?.id, isNewDraft, loadNotes, selectedGroup]);
 
@@ -506,7 +544,8 @@ export function useNotes(options?: UseNotesOptions): NotesWorkspaceState {
     registerTag,
     updateDraft,
     saveNote,
-    deleteActiveNote,
+    changeCategory,
+    removeNote,
     importFile,
     indexActiveNote,
     reindexAll,

@@ -25,11 +25,12 @@ interface NoteEditorPanelProps {
   error: string | null;
   feedback: string | null;
   onUpdateDraft: (patch: Partial<NoteDraft>) => void;
+  onChangeCategory: (groupName: string) => Promise<void>;
   onManageGroups?: () => void;
   onRegisterTag: (tag: string) => void;
   onSave: (overrides?: { tags?: string[] }) => Promise<void>;
   onIndex: () => Promise<void>;
-  onDelete: () => Promise<void>;
+  onDelete: (note: Note) => Promise<void>;
   onDismissBanner: () => void;
   wikilinks: WikilinkNavigation;
   onShowConnections: () => void;
@@ -49,6 +50,7 @@ export function NoteEditorPanel({
   error,
   feedback,
   onUpdateDraft,
+  onChangeCategory,
   onManageGroups,
   onRegisterTag,
   onSave,
@@ -170,7 +172,7 @@ export function NoteEditorPanel({
                 type="button"
                 className="btn-danger btn-compact"
                 disabled={isDeleting}
-                onClick={() => void onDelete()}
+                onClick={() => void onDelete(savedNote)}
               >
                 {isDeleting ? "Deleting..." : "Delete"}
               </button>
@@ -203,7 +205,7 @@ export function NoteEditorPanel({
           groupCatalog={groupCatalog}
           disabled={busy}
           ariaLabel="Note category"
-          onChange={(groupName) => onUpdateDraft({ groupName })}
+          onChange={(groupName) => void onChangeCategory(groupName)}
           onManageGroups={onManageGroups}
         />
         <TagSelector
