@@ -101,6 +101,7 @@ npm run build
 - Tus archivos personales viven en `data/notes/` y `data/imports/`, y la configuración de proveedores desde la UI en `data/settings.json`.
 - `.env` y todo el contenido de `data/*` (excepto `.gitkeep`) están excluidos en `.gitignore`.
 - Los respaldos manuales `.zip` incluyen tus notas, archivos importados y tablas lógicas de PostgreSQL, pero **nunca** exportan `.env`, `data/settings.json` ni claves API.
+- Si vas a desplegar la app en un servidor, activa el login con `AUTH_ENABLED`, `AUTH_USERNAME` y `AUTH_PASSWORD` en `.env` y usa HTTPS: ver [docs/09-autenticacion.md](docs/09-autenticacion.md).
 
 ---
 
@@ -118,4 +119,5 @@ Este repositorio documenta paso a paso cada fase para poder reconstruir el proye
 | [docs/05-grafo-hibrido-red-neuronal.md](docs/05-grafo-hibrido-red-neuronal.md) | Grafo híbrido ("Vista Red Neuronal"): centroides L2, caché semántica en PostgreSQL, Canvas `react-force-graph-2d` y estudio por clústeres. |
 | [docs/06-respaldos-y-publicacion.md](docs/06-respaldos-y-publicacion.md) | Parser `.docx` (OCP), respaldos manuales `.zip` con protección *Zip Slip*, configuración dinámica de IA (LM Studio / OpenAI / NVIDIA NIM) y checklist open-source. |
 | [docs/08-interfaz-cristal.md](docs/08-interfaz-cristal.md) | Interfaz "Cristal": tokens CSS, fondo de estrellas, navegación, pantallas de estudio sin distracciones y estructura del frontend. |
+| [docs/09-autenticacion.md](docs/09-autenticacion.md) | Login opcional de un único usuario desde `.env` y despliegue en un servidor con HTTPS. |
 | [AGENTS.md](AGENTS.md) | Contrato de Arquitectura Hexagonal, principios SOLID y reglas de calidad del proyecto. |

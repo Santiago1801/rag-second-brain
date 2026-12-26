@@ -1,3 +1,5 @@
+import { getSessionId, reportRejectedSession } from "./session";
+
 const DEFAULT_API_BASE_URL = "http://localhost:8000";
 
 export class ApiError extends Error {
@@ -21,6 +23,15 @@ export function getApiBaseUrl(): string {
 function buildUrl(path: string): string {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   return `${getApiBaseUrl()}${normalizedPath}`;
+}
+
+async function fetchWithSession(path: string, init: RequestInit): Promise<Response> {
+  const sessionId = getSessionId();
+  const response = await fetch(buildUrl(path), { ...init, credentials: "include" });
+  if (response.status === 401) {
+    reportRejectedSession(sessionId);
+  }
+  return response;
 }
 
 async function extractErrorMessage(response: Response, path: string): Promise<string> {
@@ -56,7 +67,7 @@ async function requestJson<T>(
     serializedBody = JSON.stringify(options.body);
   }
 
-  const response = await fetch(buildUrl(path), {
+  const response = await fetchWithSession(path, {
     method,
     headers,
     body: serializedBody,
@@ -129,7 +140,7 @@ export async function downloadBlob(
   path: string,
   signal?: AbortSignal,
 ): Promise<{ blob: Blob; filename: string }> {
-  const response = await fetch(buildUrl(path), {
+  const response = await fetchWithSession(path, {
     method: "GET",
     signal,
   });
@@ -152,7 +163,7 @@ export async function postFormData<TResponse>(
   formData: FormData,
   signal?: AbortSignal,
 ): Promise<TResponse> {
-  const response = await fetch(buildUrl(path), {
+  const response = await fetchWithSession(path, {
     method: "POST",
     headers: {
       Accept: "application/json",

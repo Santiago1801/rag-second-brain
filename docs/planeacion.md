@@ -16,7 +16,7 @@ Aplicación web local-first y open-source que combina un **segundo cerebro** (cr
 - Almacenamiento 100 % local con exportación e importación manual de respaldos en `.zip`.
 
 ### Fuera de alcance inicial (v1)
-- Multiusuario, autenticación o permisos por roles.
+- Multiusuario o permisos por roles. (Sí existe un login opcional de un único usuario: ver [09-autenticacion.md](09-autenticacion.md).)
 - Sincronización automática en tiempo real con servicios en la nube.
 - Aplicaciones nativas de escritorio o móviles empaquetadas.
 - OCR automático para PDFs escaneados sin capa de texto (se contempla como mejora futura).

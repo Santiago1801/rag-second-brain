@@ -149,6 +149,7 @@ Crea `.env.example` con las variables documentadas del sistema:
 | `AI_EMBEDDING_BASE_URL` / `AI_EMBEDDING_API_KEY` / `AI_EMBEDDING_MODEL` / `AI_EMBEDDING_DIMENSIONS` | `http://host.docker.internal:1234/v1` / `lm-studio` / `text-embedding-nomic-embed-text-v1.5` / `768` | Configuración desacoplada del modelo de embeddings y su dimensión esperada. |
 | `DATA_DIR` | `/app/data` | Carpeta raíz de notas e importaciones (`../data` en ejecución nativa desde `backend/`). |
 | `CORS_ORIGINS` | `http://localhost:5173` | Orígenes permitidos por FastAPI separados por coma. |
+| `AUTH_ENABLED` / `AUTH_USERNAME` / `AUTH_PASSWORD` | `false` / vacío / vacío | Login opcional de un único usuario para desplegar en un servidor. Ver [09-autenticacion.md](09-autenticacion.md). |
 | `VITE_API_BASE_URL` | `http://localhost:8000` | URL base que consume el cliente HTTP del frontend. |
 
 ---
@@ -248,7 +249,7 @@ npm install
    - `db`: imagen `pgvector/pgvector:pg16`, volumen persistente `postgres_data` y `healthcheck` con `pg_isready`.
    - `backend`: construye `./backend`, espera a que `db` esté `service_healthy`, monta `./data:/app/data` y declara `extra_hosts: ["host.docker.internal:host-gateway"]`.
    - `frontend`: construye `./frontend`, expone el puerto `5173` y recibe `VITE_API_BASE_URL`.
-   - **Puertos solo en `127.0.0.1`:** publica cada puerto como `"127.0.0.1:8000:8000"` (igual para `5432` y `5173`). La API no tiene autenticación porque es una app personal; si publicas `"8000:8000"`, Docker escucha en todas las interfaces y cualquier equipo de tu red Wi-Fi podría leer tus notas, restaurar un respaldo encima de tus datos o cambiar la configuración de IA. Verifica con `docker compose ps`: la columna de puertos debe mostrar `127.0.0.1:8000->8000/tcp`.
+   - **Puertos solo en `127.0.0.1`:** publica cada puerto como `"127.0.0.1:8000:8000"` (igual para `5432` y `5173`). La autenticación viene desactivada (ver [09-autenticacion.md](09-autenticacion.md)); si publicas `"8000:8000"`, Docker escucha en todas las interfaces y cualquier equipo de tu red Wi-Fi podría leer tus notas, restaurar un respaldo encima de tus datos o cambiar la configuración de IA. Verifica con `docker compose ps`: la columna de puertos debe mostrar `127.0.0.1:8000->8000/tcp`.
 2. Crea tu archivo local `.env` a partir de la plantilla (nunca lo subas a Git):
 
 ```powershell

@@ -22,12 +22,14 @@ export interface SettingsWorkspaceProps {
   apiBaseUrl: string;
   status: SystemStatusState;
   initialTab?: SettingsTab;
+  onSignOut?: () => void;
 }
 
 export function SettingsWorkspace({
   apiBaseUrl,
   status,
   initialTab = "status",
+  onSignOut,
 }: SettingsWorkspaceProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
   const groupsSettings = useGroupsSettings();
@@ -105,6 +107,11 @@ export function SettingsWorkspace({
             {tab.label}
           </button>
         ))}
+        {onSignOut ? (
+          <button type="button" className="list-row settings-sign-out" onClick={onSignOut}>
+            Sign out
+          </button>
+        ) : null}
       </nav>
 
       {/* Every panel stays mounted so unsaved form values survive a tab change. */}

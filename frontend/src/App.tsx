@@ -22,7 +22,11 @@ const NAV_ITEMS: ReadonlyArray<{ id: ModuleKey; label: string }> = [
   { id: "settings", label: "Settings" },
 ];
 
-export function App() {
+interface AppProps {
+  onSignOut?: () => void;
+}
+
+export function App({ onSignOut }: AppProps) {
   const [activeModule, setActiveModule] = useState<ModuleKey>("notes");
   const [targetNoteId, setTargetNoteId] = useState<string | null>(null);
   const [studyPreselectedDocIds, setStudyPreselectedDocIds] = useState<string[]>([]);
@@ -114,7 +118,12 @@ export function App() {
         />
       )}
       {activeModule === "settings" && (
-        <SettingsWorkspace apiBaseUrl={apiBaseUrl} status={status} initialTab={settingsTab} />
+        <SettingsWorkspace
+          apiBaseUrl={apiBaseUrl}
+          status={status}
+          initialTab={settingsTab}
+          onSignOut={onSignOut}
+        />
       )}
     </AppShell>
   );

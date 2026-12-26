@@ -168,3 +168,18 @@ class InvalidGroupError(DomainError):
 
 class ProtectedGroupError(DomainError):
     """Raised when attempting to rename or delete a protected system group (e.g. 'General')."""
+
+
+class InvalidCredentialsError(DomainError):
+    """Raised when the login username or password is wrong."""
+
+    def __init__(self) -> None:
+        super().__init__("Invalid username or password.")
+
+
+class TooManyLoginAttemptsError(DomainError):
+    """Raised when the login attempt limit is reached."""
+
+    def __init__(self, retry_after_seconds: int) -> None:
+        self.retry_after_seconds = retry_after_seconds
+        super().__init__(f"Too many login attempts. Try again in {retry_after_seconds} seconds.")
