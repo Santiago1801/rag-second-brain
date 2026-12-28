@@ -1,0 +1,149 @@
+/* Rendered Markdown, shared by the note preview and the chat answers. */
+.md-preview {
+  font-size: 16px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.md-preview > :first-child {
+  margin-top: 0;
+}
+
+.md-preview > :last-child {
+  margin-bottom: 0;
+}
+
+.md-preview p,
+.md-preview ul,
+.md-preview ol {
+  margin: 0 0 14px;
+}
+
+.md-preview h1,
+.md-preview h2,
+.md-preview h3,
+.md-preview h4 {
+  margin: 24px 0 10px;
+  line-height: 1.25;
+}
+
+.md-preview :is(h1, h2, h3, h4, h5, h6):focus {
+  outline: none;
+}
+
+.md-preview h1 {
+  font-size: 27px;
+}
+
+.md-preview h2 {
+  font-size: 23px;
+}
+
+.md-preview h3,
+.md-preview h4 {
+  font-size: 18px;
+}
+
+.md-preview a {
+  color: var(--accent);
+}
+
+.md-preview pre {
+  margin: 0 0 14px;
+  padding: 14px 18px;
+  border-radius: 18px;
+  background-color: var(--field);
+  overflow-x: auto;
+}
+
+.md-preview pre code {
+  padding: 0;
+  background: none;
+  font-size: 13.5px;
+  overflow-wrap: normal;
+}
+
+.md-preview blockquote {
+  margin: 0 0 14px;
+  padding: 13px 18px;
+  border-radius: 18px;
+  background-color: var(--accent-soft);
+}
+
+.md-preview blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+.md-preview table {
+  display: block;
+  margin: 0 0 14px;
+  border-collapse: collapse;
+  font-size: 15px;
+  overflow-x: auto;
+}
+
+.md-preview th,
+.md-preview td {
+  padding: 9px 24px 9px 0;
+  border-bottom: 1px solid var(--divider);
+  text-align: left;
+}
+
+.md-preview th {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.md-preview ul,
+.md-preview ol {
+  padding-left: 22px;
+}
+
+.md-preview .contains-task-list {
+  padding-left: 0;
+  list-style: none;
+}
+
+.md-preview .contains-task-list .contains-task-list {
+  padding-left: 28px;
+}
+
+.md-preview .task-list-item {
+  margin-bottom: 6px;
+}
+
+.md-preview .task-list-item input {
+  width: 16px;
+  height: 16px;
+  margin-right: 10px;
+  vertical-align: -2px;
+}
+
+.md-preview img {
+  max-width: 100%;
+  border-radius: 16px;
+}
+
+.md-preview hr {
+  border: 0;
+  border-top: 1px solid var(--divider);
+}
+
+.wikilink {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+  text-align: left;
+}
+
+.wikilink:hover:not(:disabled) {
+  color: var(--accent-hover);
+  text-decoration: underline;
+}
+
+.wikilink:disabled {
+  color: var(--text-muted);
+}

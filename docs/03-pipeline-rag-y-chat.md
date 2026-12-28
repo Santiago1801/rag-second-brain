@@ -41,7 +41,7 @@ Archivo (.md/.txt/.pdf) ──▶ DocumentParserRegistry (pymupdf / UTF-8)
 Pregunta + Alcance (Todo / Grupo / Documentos)
       ├── 1. EmbeddingPort.embed_texts([pregunta])
       ├── 2. Búsqueda vectorial: pgvector similitud coseno (1 - (embedding <=> :vec))
-      ├── 3. Búsqueda léxica:   PostgreSQL tsvector + plainto_tsquery('simple', :q) + ts_rank_cd
+      ├── 3. Búsqueda léxica:   PostgreSQL tsvector + to_tsquery('simple', :q) + ts_rank (títulos con más peso)
       ├── 4. fuse_hybrid_results() ──▶ Reciprocal Rank Fusion (RRF, k = 60)
       ├── 5. build_rag_messages()  ──▶ Instrucciones estrictas de citas [1], [2] e idioma
       ├── 6. ChatModelPort.generate_reply()
@@ -161,3 +161,86 @@ curl.exe -X POST "http://localhost:8000/api/v1/chat/ask" `
 | `EmbeddingModelMismatchError` | `409` | Cambió el modelo o dimensión de embeddings configurado respecto a los chunks almacenados; ejecutar **Reindex All** (`POST /api/v1/documents/reindex?force=true`). |
 | `ConversationNotFoundError` | `404` | El `conversation_id` solicitado no existe o fue eliminado. |
 | `ProviderConnectionError` | `502` | LM Studio u otro proveedor OpenAI-compatible no está accesible en la URL configurada. |
+
+---
+
+## 5. Actualización: búsqueda más precisa y modelo local de chat
+
+### Qué cambió
+
+- **Embeddings con contexto**: el vector de cada fragmento se calcula con los títulos de su sección (`ChunkDraft.text_to_embed`). El texto guardado y citado no cambia.
+- **Búsqueda por palabras**: `extract_search_terms` descarta las palabras vacías en español e inglés (`cuáles`, `son`, `the`), y una coincidencia en el título pesa más que una en el contenido.
+- **12 fragmentos por pregunta** en lugar de 6 (`top_k`, máximo 20).
+- **Citas**: el chat también reconoce `【1】`, el formato que escribe `gpt-oss`.
+
+### Por qué se diseñó así
+
+La pregunta "¿Cuáles son los planes y precios actuales?" no encontraba la tabla de precios, porque una tabla sola no menciona de qué trata. Se midieron 24 preguntas sobre una nota real de 36 fragmentos, 12 de ellas reservadas para no ajustar la solución a los ejemplos:
+
+| Medida | Antes | Después |
+|---|---|---|
+| La sección correcta está entre los 6 primeros fragmentos | 16 de 24 | 19 de 24 |
+| La sección correcta llega al modelo | 16 de 24 (6 fragmentos) | 20 de 24 (12 fragmentos) |
+
+| Alternativa descartada | Motivo |
+|---|---|
+| Prefijos `search_query:` y `search_document:` de Nomic | No mejoraron el resultado y dependen de un modelo concreto. |
+| Agregar el título del documento al vector | No mejoró el resultado. |
+| Guardar los pesos en la columna `content_tsv` | Requiere una migración. Al consultar, el índice sigue filtrando y los pesos solo ordenan. |
+
+**Límite conocido con `nomic-embed-text-v1.5`**: fallan las preguntas que no comparten palabras con la nota, como "competidores" frente a "Alternativas existentes", y las hechas en otro idioma.
+
+### Respuestas sin inventos
+
+- Las instrucciones del modelo le piden decidir primero si una fuente responde la pregunta, copiar los datos exactos y citar cada uno.
+- A los modelos `gpt-oss` se les pide razonamiento medio (`reasoning_effort`). Otros modelos no reciben la opción, porque algunos la rechazan.
+- El chat muestra un aviso cuando la respuesta no cita ninguna fuente.
+
+Se midieron 3 preguntas difíciles, 8 veces cada una. Una respuesta es incorrecta si inventa un dato o lee mal la tabla de planes:
+
+| Configuración | Incorrectas |
+|---|---|
+| Instrucciones anteriores | 9 de 24 |
+| Instrucciones nuevas | 5 de 24 |
+| Instrucciones anteriores y razonamiento medio | 8 de 24 |
+| Instrucciones nuevas y razonamiento medio | 0 de 24 |
+
+El problema se reduce, pero no desaparece: en una prueba posterior en la aplicación, "¿En qué se gasta la plata?" volvió a agregar un dato que no está en la nota en 1 de 2 intentos, con cita incluida. Una cita no garantiza que el dato sea correcto: conviene abrir la fuente cuando importe.
+
+### Modelo de embeddings: `bge-m3`
+
+`nomic-embed-text-v1.5` está orientado al inglés. Se comparó con `bge-m3`, multilingüe, sumando 12 preguntas con otras palabras o en inglés:
+
+| La sección correcta llega al modelo | `nomic-embed-text-v1.5` | `bge-m3` |
+|---|---|---|
+| 24 preguntas anteriores | 20 | 23 |
+| 12 preguntas nuevas | 7 | 10 |
+
+Se descarga en LM Studio desde `https://huggingface.co/ggml-org/bge-m3-Q8_0-GGUF` (635 MB). En **Settings**, usa el modelo `text-embedding-bge-m3` con dimensión `1024` y después pulsa **Reindex all**: los vectores de dos modelos no se pueden mezclar.
+
+### Cómo aplicarlo
+
+Los fragmentos existentes conservan el vector anterior hasta que se reindexan: en **Notes**, pulsa **Reindex all** o **Index** en cada nota.
+
+### Modelo local recomendado
+
+Medido con una GPU de 16 GB: `openai/gpt-oss-20b` genera unos 110 tokens por segundo.
+
+1. En LM Studio, abre la configuración predeterminada de `openai/gpt-oss-20b` y define **Context Length** en `16384` y **GPU Offload** al máximo. Usa unos 13 GB; con 65 000 tokens o más ya no cabe en la GPU.
+2. Mantén activa la carga bajo demanda (*Just-in-Time*): el modelo se carga con la primera pregunta y se descarga tras una hora sin uso.
+3. Carga el modelo de embeddings de forma fija. Si ambos se cargan bajo demanda, LM Studio descarga uno para cargar el otro y cada pregunta tarda entre 11 y 15 segundos en lugar de 3:
+
+```powershell
+lms load text-embedding-bge-m3 -y
+```
+
+4. En **Settings**, usa el proveedor **LM Studio (Docker)** con el modelo de chat `openai/gpt-oss-20b`.
+
+### Verificación
+
+```powershell
+cd backend
+uv run python -m pytest -q
+cd ../frontend
+npm test
+```

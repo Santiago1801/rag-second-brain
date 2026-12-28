@@ -10,4 +10,5 @@ export interface BackupImportResult {
   files_restored: number;
   reindexed_documents: number;
   reindex_warning: string | null;
+  safety_backup_path: string | null;
 }

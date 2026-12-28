@@ -427,8 +427,18 @@ def test_backup_export_and_legacy_import_compat_with_groups_table() -> None:
         def list_user_files(self) -> list[tuple[str, bytes]]:
             return []
 
-        def replace_user_files(self, files: list[tuple[str, bytes]]) -> int:
+        def stage_user_files(self, files: list[tuple[str, bytes]]) -> int:
             return len(files)
+
+        def commit_staged_files(self) -> None:
+            return None
+
+        def discard_staged_files(self) -> None:
+            return None
+
+    class _FakeSafetyBackup:
+        def save_safety_backup(self, filename: str, zip_bytes: bytes) -> str:
+            return f"backups/{filename}"
 
     class _NoOpReindex:
         def execute(self, *, force: bool = True):
@@ -454,7 +464,11 @@ def test_backup_export_and_legacy_import_compat_with_groups_table() -> None:
 
     bundle = ExportBackupUseCase(data_port, files_port).execute()
     result = ImportBackupUseCase(
-        data_port, files_port, _NoOpReindex(), _NoOpGraph()
+        data_port,
+        files_port,
+        _NoOpReindex(),
+        _NoOpGraph(),
+        safety_backup_port=_FakeSafetyBackup(),
     ).execute(bundle.zip_bytes, reindex=False)
     assert result.documents_restored == 0
     assert data_port.restored is not None

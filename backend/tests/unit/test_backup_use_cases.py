@@ -57,13 +57,31 @@ class FakeBackupFilePort:
 
     def __init__(self, files: list[tuple[str, bytes]] | None = None) -> None:
         self.files: list[tuple[str, bytes]] = list(files or [])
+        self.staged: list[tuple[str, bytes]] = []
 
     def list_user_files(self) -> list[tuple[str, bytes]]:
         return list(self.files)
 
-    def replace_user_files(self, files: Sequence[tuple[str, bytes]]) -> int:
-        self.files = list(files)
-        return len(self.files)
+    def stage_user_files(self, files: Sequence[tuple[str, bytes]]) -> int:
+        self.staged = list(files)
+        return len(self.staged)
+
+    def commit_staged_files(self) -> None:
+        self.files = self.staged
+
+    def discard_staged_files(self) -> None:
+        self.staged = []
+
+
+class FakeSafetyBackupStorage:
+    """In-memory fake implementing SafetyBackupStoragePort."""
+
+    def __init__(self) -> None:
+        self.saved: list[tuple[str, bytes]] = []
+
+    def save_safety_backup(self, filename: str, zip_bytes: bytes) -> str:
+        self.saved.append((filename, zip_bytes))
+        return f"backups/{filename}"
 
 
 class FakeReindexRunner:
@@ -210,6 +228,7 @@ def test_roundtrip_export_and_import_restores_records_files_and_triggers_reindex
         target_files,
         reindexer,
         graph_rebuilder,
+        safety_backup_port=FakeSafetyBackupStorage(),
     ).execute(bundle.zip_bytes, reindex=True)
 
     assert result.documents_restored == 1
@@ -255,6 +274,7 @@ def test_import_backup_rejects_zip_slip_and_disallowed_paths(unsafe_member: str)
         FakeBackupFilePort(),
         FakeReindexRunner(),
         FakeGraphRebuilder(),
+        safety_backup_port=FakeSafetyBackupStorage(),
     )
 
     with pytest.raises(InvalidBackupArchiveError):
@@ -272,6 +292,7 @@ def test_import_backup_rejects_malformed_zip_and_missing_metadata() -> None:
         FakeBackupFilePort(),
         FakeReindexRunner(),
         FakeGraphRebuilder(),
+        safety_backup_port=FakeSafetyBackupStorage(),
     )
 
     with pytest.raises(InvalidBackupArchiveError):
@@ -303,6 +324,7 @@ def test_import_backup_preserves_restored_data_when_ai_provider_is_offline() -> 
         target_files,
         offline_reindexer,
         graph_rebuilder,
+        safety_backup_port=FakeSafetyBackupStorage(),
     ).execute(bundle.zip_bytes, reindex=True)
 
     assert result.documents_restored == 1
@@ -326,6 +348,7 @@ def test_import_backup_surfaces_partial_reindex_failures_as_warning() -> None:
         FakeBackupFilePort(),
         partial_reindexer,
         FakeGraphRebuilder(),
+        safety_backup_port=FakeSafetyBackupStorage(),
     ).execute(bundle.zip_bytes, reindex=True)
 
     assert result.documents_restored == 1
@@ -354,7 +377,8 @@ def test_local_backup_file_storage_ignores_gitkeep_and_settings_json(tmp_path: P
         ("imports/sample.docx", b"docx-data"),
     ]
 
-    written = storage.replace_user_files([("notes/restored.md", b"# Restored")])
+    written = storage.stage_user_files([("notes/restored.md", b"# Restored")])
+    storage.commit_staged_files()
     assert written == 1
     assert not (tmp_path / "notes" / "first.md").exists()
     assert (tmp_path / "notes" / ".gitkeep").exists()
@@ -362,7 +386,7 @@ def test_local_backup_file_storage_ignores_gitkeep_and_settings_json(tmp_path: P
     assert (tmp_path / "settings.json").exists()
 
     with pytest.raises(InvalidBackupArchiveError):
-        storage.replace_user_files([("notes/../../escape.txt", b"bad")])
+        storage.stage_user_files([("notes/../../escape.txt", b"bad")])
 
 
 def test_backup_routes_registered_and_bad_zip_returns_http_400(tmp_path: Path) -> None:

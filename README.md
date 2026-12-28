@@ -8,7 +8,7 @@ Soporta IA 100 % local mediante **LM Studio**, además de **OpenAI** y **NVIDIA 
 
 ## Características principales
 
-- **Editor Markdown y Gestor de Documentos:** notas locales `.md` con frontmatter YAML en `data/notes/`, barra de formato guiada, vista previa en vivo, grupos, etiquetas y detección de cambios por hash.
+- **Editor Markdown y Gestor de Documentos:** notas locales `.md` con frontmatter YAML en `data/notes/`, barra de formato guiada, vista previa en vivo con enlaces entre secciones, exportación de cada documento a Markdown o PDF, grupos, etiquetas y detección de cambios por hash.
 - **Importación multiformato:** ingesta de `.md`, `.txt`, `.pdf` (`pymupdf`) y `.docx` (`python-docx`) con chunking consciente de estructura e indexación incremental.
 - **Chat RAG híbrido con citas:** combina búsqueda semántica (`pgvector`) y léxica (`tsvector` + índice GIN) mediante Reciprocal Rank Fusion (RRF), con alcance global o filtrado por grupos/documentos e historial local.
 - **Vista Red Neuronal (Grafo Híbrido):** visualización interactiva en Canvas (`react-force-graph-2d`) que diferencia enlaces explícitos (`[[wikilinks]]`, etiquetas compartidas, grupo) en línea sólida y enlaces semánticos en línea punteada con umbral configurable.
@@ -66,8 +66,8 @@ Puedes elegir el proveedor desde `.env` o directamente desde **Settings & Status
 
 | Proveedor | Base URL | Modelo de Chat sugerido | Modelo de Embeddings sugerido (dim.) | API Key |
 |---|---|---|---|---|
-| **LM Studio (Docker)** | `http://host.docker.internal:1234/v1` | Modelo cargado localmente | `text-embedding-nomic-embed-text-v1.5` (`768`) | `lm-studio` (no requiere clave real) |
-| **LM Studio (Local)** | `http://localhost:1234/v1` | Modelo cargado localmente | `text-embedding-nomic-embed-text-v1.5` (`768`) | `lm-studio` (no requiere clave real) |
+| **LM Studio (Docker)** | `http://host.docker.internal:1234/v1` | Modelo cargado localmente | `text-embedding-bge-m3` (`1024`) | `lm-studio` (no requiere clave real) |
+| **LM Studio (Local)** | `http://localhost:1234/v1` | Modelo cargado localmente | `text-embedding-bge-m3` (`1024`) | `lm-studio` (no requiere clave real) |
 | **OpenAI** | `https://api.openai.com/v1` | `gpt-4o-mini` | `text-embedding-3-small` (`1536`) | Clave `sk-...` (solo local) |
 | **NVIDIA NIM** | `https://integrate.api.nvidia.com/v1` | `meta/llama-3.1-8b-instruct` | `nvidia/nv-embedqa-e5-v5` (`1024`) | Clave `nvapi-...` (solo local) |
 
@@ -101,6 +101,7 @@ npm run build
 - Tus archivos personales viven en `data/notes/` y `data/imports/`, y la configuración de proveedores desde la UI en `data/settings.json`.
 - `.env` y todo el contenido de `data/*` (excepto `.gitkeep`) están excluidos en `.gitignore`.
 - Los respaldos manuales `.zip` incluyen tus notas, archivos importados y tablas lógicas de PostgreSQL, pero **nunca** exportan `.env`, `data/settings.json` ni claves API.
+- Si vas a desplegar la app en un servidor, activa el login con `AUTH_ENABLED`, `AUTH_USERNAME` y `AUTH_PASSWORD` en `.env` y usa HTTPS: ver [docs/09-autenticacion.md](docs/09-autenticacion.md).
 
 ---
 
@@ -117,4 +118,6 @@ Este repositorio documenta paso a paso cada fase para poder reconstruir el proye
 | [docs/04-modo-aprendizaje-y-sm2.md](docs/04-modo-aprendizaje-y-sm2.md) | Modo aprendizaje activo: cuestionarios validados (JSON + Pydantic), flashcards editables, mazos y algoritmo **SM-2**. |
 | [docs/05-grafo-hibrido-red-neuronal.md](docs/05-grafo-hibrido-red-neuronal.md) | Grafo híbrido ("Vista Red Neuronal"): centroides L2, caché semántica en PostgreSQL, Canvas `react-force-graph-2d` y estudio por clústeres. |
 | [docs/06-respaldos-y-publicacion.md](docs/06-respaldos-y-publicacion.md) | Parser `.docx` (OCP), respaldos manuales `.zip` con protección *Zip Slip*, configuración dinámica de IA (LM Studio / OpenAI / NVIDIA NIM) y checklist open-source. |
+| [docs/08-interfaz-cristal.md](docs/08-interfaz-cristal.md) | Interfaz "Cristal": tokens CSS, fondo de estrellas, navegación, pantallas de estudio sin distracciones y estructura del frontend. |
+| [docs/09-autenticacion.md](docs/09-autenticacion.md) | Login opcional de un único usuario desde `.env` y despliegue en un servidor con HTTPS. |
 | [AGENTS.md](AGENTS.md) | Contrato de Arquitectura Hexagonal, principios SOLID y reglas de calidad del proyecto. |

@@ -16,7 +16,7 @@ Aplicación web local-first y open-source que combina un **segundo cerebro** (cr
 - Almacenamiento 100 % local con exportación e importación manual de respaldos en `.zip`.
 
 ### Fuera de alcance inicial (v1)
-- Multiusuario, autenticación o permisos por roles.
+- Multiusuario o permisos por roles. (Sí existe un login opcional de un único usuario: ver [09-autenticacion.md](09-autenticacion.md).)
 - Sincronización automática en tiempo real con servicios en la nube.
 - Aplicaciones nativas de escritorio o móviles empaquetadas.
 - OCR automático para PDFs escaneados sin capa de texto (se contempla como mejora futura).
@@ -29,7 +29,7 @@ El backend seguirá principios de **Arquitectura Limpia / Hexagonal** (dominio d
 
 | Área | Decisión | Justificación |
 |---|---|---|
-| **Frontend** | React + TypeScript (Vite) | Tipado estricto y ecosistema maduro para editores Markdown e interfaces interactivas. |
+| **Frontend** | React + TypeScript (Vite) | Tipado estricto y ecosistema maduro para editores Markdown e interfaces interactivas. Interfaz documentada en [08-interfaz-cristal.md](08-interfaz-cristal.md). |
 | **Visualización de grafo** | `react-force-graph-2d` (Canvas + `d3-force`) | Comportamiento orgánico estilo red neuronal, alto rendimiento en Canvas con cientos/miles de nodos y diferenciación sencilla entre enlaces explícitos y semánticos. |
 | **Backend** | FastAPI (Python) | Excelente soporte para pipelines de IA/NLP, validación estricta con Pydantic y documentación OpenAPI automática. |
 | **Orquestación RAG / IA** | Sin framework (SDK oficial `openai` + Pydantic + librerías puntuales) | Se descartan LangChain y LlamaIndex para mantener control total sobre chunking, citas y reintentos JSON con modelos locales, evitar abstracciones innecesarias y mantener el repositorio liviano. |

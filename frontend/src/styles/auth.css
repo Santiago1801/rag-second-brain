@@ -1,0 +1,19 @@
+.login-screen {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: var(--gap);
+}
+
+.login-card {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+  max-width: 400px;
+  padding: 32px;
+}
+
+.settings-sign-out {
+  margin-top: auto;
+}

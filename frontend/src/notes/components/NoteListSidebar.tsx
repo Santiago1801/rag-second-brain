@@ -1,9 +1,14 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
+import { Icon } from "../../shared/components/Icon";
 import type { GroupCategory } from "../../shared/types/group";
-import type { IndexingStatus, Note } from "../../shared/types/note";
+import type { Note } from "../../shared/types/note";
 import { DEFAULT_GROUP_NAME } from "../utils/metadataHelpers";
+import { buildNoteFolders, noteFolderKey } from "../utils/noteFolders";
 import { GroupSelector } from "./GroupSelector";
+import { NoteListItem } from "./NoteListItem";
+
+const DEFAULT_DOT_COLOR = "#8a8d98";
 
 interface NoteListSidebarProps {
   notes: Note[];
@@ -15,24 +20,23 @@ interface NoteListSidebarProps {
   isLoading: boolean;
   isImporting: boolean;
   isReindexing: boolean;
+  isBusy: boolean;
   onSelectGroup: (group: string | null) => void;
   onManageGroups?: () => void;
   onSelectNote: (note: Note) => void;
-  onCreateNew: () => void;
+  onDeleteNote: (note: Note) => Promise<void>;
   onImportFile: (file: File, groupName: string) => Promise<void>;
   onReindexAll: () => Promise<void>;
 }
 
-function statusClassName(status: IndexingStatus): string {
-  switch (status) {
-    case "indexed":
-      return "badge badge-ok";
-    case "failed":
-      return "badge badge-error";
-    case "pending":
-    default:
-      return "badge badge-warn";
+function matchesSearch(note: Note, search: string): boolean {
+  const query = search.trim().toLowerCase();
+  if (query.length === 0) {
+    return true;
   }
+  return [note.title, note.group_name, ...note.tags].some((value) =>
+    value.toLowerCase().includes(query),
+  );
 }
 
 export function NoteListSidebar({
@@ -45,15 +49,46 @@ export function NoteListSidebar({
   isLoading,
   isImporting,
   isReindexing,
+  isBusy,
   onSelectGroup,
   onManageGroups,
   onSelectNote,
-  onCreateNew,
+  onDeleteNote,
   onImportFile,
   onReindexAll,
 }: NoteListSidebarProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [importGroup, setImportGroup] = useState<string | null>(null);
+
+  const [search, setSearch] = useState<string>("");
+  const visibleNotes = useMemo(
+    () => notes.filter((note) => matchesSearch(note, search)),
+    [notes, search],
+  );
+
+  const folders = useMemo(() => buildNoteFolders(visibleNotes, groups), [visibleNotes, groups]);
+  const [openFolders, setOpenFolders] = useState<ReadonlySet<string>>(new Set());
+  const isSearching = search.trim().length > 0;
+
+  const activeGroup = notes.find((note) => note.id === activeNoteId)?.group_name;
+  const activeFolderKey = activeGroup === undefined ? null : noteFolderKey(activeGroup);
+
+  // Reveal the open note, for example after a wikilink jump or a category change.
+  useEffect(() => {
+    if (activeFolderKey !== null) {
+      setOpenFolders((current) => new Set(current).add(activeFolderKey));
+    }
+  }, [activeFolderKey, activeNoteId]);
+
+  const toggleFolder = (key: string) => {
+    setOpenFolders((current) => {
+      const next = new Set(current);
+      if (!next.delete(key)) {
+        next.add(key);
+      }
+      return next;
+    });
+  };
 
   const colorByGroupLower = useMemo(() => {
     const map = new Map<string, string>();
@@ -77,172 +112,145 @@ export function NoteListSidebar({
   };
 
   return (
-    <aside className="notes-sidebar" aria-label="Notes list and group filters">
+    <aside className="notes-sidebar glass" aria-label="Notes list and group filters">
       <div className="notes-sidebar-header">
-        <div>
-          <h2>Knowledge Base</h2>
-          <p className="muted notes-count">
-            {notes.length} {notes.length === 1 ? "document" : "documents"}
+        <h2 className="panel-title">Knowledge Base</h2>
+        <span className="muted" aria-label={`${notes.length} documents`}>
+          {notes.length}
+        </span>
+      </div>
+
+      <input
+        type="search"
+        className="text-input text-input-search"
+        placeholder="Search"
+        aria-label="Search notes by title, group or tag"
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+      />
+
+      <select
+        className="text-input text-input-search"
+        aria-label="Filter notes by category"
+        value={selectedGroup ?? ""}
+        onChange={(event) => onSelectGroup(event.target.value || null)}
+      >
+        <option value="">All groups</option>
+        {groups.map((group) => (
+          <option key={group} value={group}>
+            {group}
+          </option>
+        ))}
+      </select>
+
+      <div className="note-list">
+        {isNewDraft && (
+          <div className="list-row list-row-active">
+            <span className="group-color-dot note-list-dot-draft" />
+            <span className="list-row-text">
+              <span className="list-row-title">Untitled draft</span>
+              <span className="list-row-meta">Not saved yet</span>
+            </span>
+          </div>
+        )}
+
+        {isLoading && notes.length === 0 ? (
+          <p className="empty-state">Loading notes...</p>
+        ) : notes.length === 0 ? (
+          <p className="empty-state">
+            No notes here yet. Create one or import a .md, .txt, .pdf or .docx file.
           </p>
-        </div>
-        <button type="button" className="btn-primary btn-compact" onClick={onCreateNew}>
-          + New Note
-        </button>
+        ) : visibleNotes.length === 0 ? (
+          <p className="empty-state">No notes match your search.</p>
+        ) : (
+          folders.map((folder) => {
+            const isOpen = isSearching || openFolders.has(folder.key);
+            return (
+              <section key={folder.key} className="note-folder" aria-label={folder.name}>
+                <button
+                  type="button"
+                  className="note-folder-toggle"
+                  aria-expanded={isOpen}
+                  disabled={isSearching}
+                  onClick={() => toggleFolder(folder.key)}
+                >
+                  <span
+                    className={`note-folder-chevron ${isOpen ? "note-folder-chevron-open" : ""}`}
+                  >
+                    <Icon name="chevron-right" size={14} />
+                  </span>
+                  <span
+                    className="group-color-dot"
+                    style={{
+                      backgroundColor: colorByGroupLower.get(folder.key) ?? DEFAULT_DOT_COLOR,
+                    }}
+                    aria-hidden="true"
+                  />
+                  <span className="note-folder-name">{folder.name}</span>
+                  <span className="muted">{folder.notes.length}</span>
+                </button>
+                {isOpen && (
+                  <div className="note-folder-items">
+                    {folder.notes.map((note) => (
+                      <NoteListItem
+                        key={note.id}
+                        note={note}
+                        isSelected={!isNewDraft && activeNoteId === note.id}
+                        disabled={isBusy || isImporting || isReindexing}
+                        onSelect={onSelectNote}
+                        onDelete={onDeleteNote}
+                      />
+                    ))}
+                  </div>
+                )}
+              </section>
+            );
+          })
+        )}
       </div>
 
       <div className="import-box">
-        <div className="import-box-row">
-          <GroupSelector
-            value={resolvedImportGroup}
-            availableGroups={groups}
-            groupCatalog={groupCatalog}
-            disabled={isImporting}
-            compact
-            placeholder={`Group (${selectedGroup ?? DEFAULT_GROUP_NAME})`}
-            ariaLabel="Import destination category"
-            onChange={(group) => setImportGroup(group)}
-            onManageGroups={onManageGroups}
-          />
-        </div>
-
+        <span className="field-label">Import into</span>
+        <GroupSelector
+          value={resolvedImportGroup}
+          availableGroups={groups}
+          groupCatalog={groupCatalog}
+          disabled={isImporting}
+          compact
+          placeholder={`Group (${selectedGroup ?? DEFAULT_GROUP_NAME})`}
+          ariaLabel="Import destination category"
+          onChange={(group) => setImportGroup(group)}
+          onManageGroups={onManageGroups}
+        />
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".md,.txt,.pdf,.docx"
+          className="visually-hidden"
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={(event) => void handleFileSelected(event)}
+        />
         <div className="import-box-actions">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".md,.txt,.pdf,.docx"
-            className="visually-hidden"
-            onChange={(event) => void handleFileSelected(event)}
-          />
           <button
             type="button"
             className="btn-secondary btn-compact"
             disabled={isImporting || isReindexing}
+            title="Import a .md, .txt, .pdf or .docx file"
             onClick={() => fileInputRef.current?.click()}
           >
-            {isImporting ? "Importing..." : "Import .md / .txt / .pdf / .docx"}
+            {isImporting ? "Importing..." : "Import file"}
           </button>
           <button
             type="button"
             className="btn-secondary btn-compact"
             disabled={isReindexing || isImporting || notes.length === 0}
             onClick={() => void onReindexAll()}
-            title="Rebuild vector and full-text index across all documents"
+            title="Rebuild the vector and full-text index across all documents"
           >
-            {isReindexing ? "Reindexing..." : "Reindex All"}
+            {isReindexing ? "Reindexing..." : "Reindex all"}
           </button>
         </div>
-      </div>
-
-      <div className="group-filter-bar" role="group" aria-label="Filter notes by category">
-        <button
-          type="button"
-          className={`filter-pill ${selectedGroup === null ? "filter-pill-active" : ""}`}
-          onClick={() => onSelectGroup(null)}
-        >
-          All
-        </button>
-        {groups.map((group) => {
-          const groupColor = colorByGroupLower.get(group.toLowerCase());
-          return (
-            <button
-              key={group}
-              type="button"
-              className={`filter-pill ${selectedGroup === group ? "filter-pill-active" : ""}`}
-              onClick={() => onSelectGroup(group)}
-            >
-              {groupColor ? (
-                <span
-                  className="group-color-dot group-color-dot-xs"
-                  style={{ backgroundColor: groupColor }}
-                  aria-hidden="true"
-                />
-              ) : null}
-              <span>{group}</span>
-            </button>
-          );
-        })}
-        {onManageGroups ? (
-          <button
-            type="button"
-            className="filter-pill filter-pill-add"
-            onClick={onManageGroups}
-            title="Configure categories in Settings"
-            aria-label="Manage categories in Settings"
-          >
-            Manage
-          </button>
-        ) : null}
-      </div>
-
-      <div className="note-list">
-        {isNewDraft && (
-          <div className="note-list-item note-list-item-active note-list-draft">
-            <div className="note-list-item-top">
-              <span className="note-list-title">Untitled Draft</span>
-              <span className="badge badge-neutral">draft</span>
-            </div>
-            <p className="muted note-list-meta">Unsaved local Markdown note</p>
-          </div>
-        )}
-
-        {isLoading && notes.length === 0 ? (
-          <p className="muted notes-empty-state">Loading documents...</p>
-        ) : notes.length === 0 ? (
-          <p className="muted notes-empty-state">
-            No documents in this view yet. Create a note or import a .md, .txt, .pdf, or .docx file.
-          </p>
-        ) : (
-          notes.map((note) => {
-            const isSelected = !isNewDraft && activeNoteId === note.id;
-            const noteGroupColor = colorByGroupLower.get(note.group_name.toLowerCase());
-            return (
-              <button
-                key={note.id}
-                type="button"
-                className={`note-list-item ${isSelected ? "note-list-item-active" : ""}`}
-                onClick={() => onSelectNote(note)}
-              >
-                <div className="note-list-item-top">
-                  <span className="note-list-title">{note.title}</span>
-                  <span className={statusClassName(note.indexing_status)}>
-                    {note.indexing_status}
-                  </span>
-                </div>
-                <div className="note-list-item-bottom">
-                  <div className="note-list-chips">
-                    <span className="group-chip">
-                      {noteGroupColor ? (
-                        <span
-                          className="group-color-dot group-color-dot-xs"
-                          style={{ backgroundColor: noteGroupColor }}
-                          aria-hidden="true"
-                        />
-                      ) : null}
-                      {note.group_name}
-                    </span>
-                    {note.source_type === "import" && (
-                      <span className="source-chip">import</span>
-                    )}
-                  </div>
-                  {note.tags.length > 0 && (
-                    <div className="note-list-tags" aria-label="Note tags">
-                      {note.tags.slice(0, 3).map((tag) => (
-                        <span key={tag} className="note-tag-badge">
-                          #{tag}
-                        </span>
-                      ))}
-                      {note.tags.length > 3 && (
-                        <span className="note-tag-badge note-tag-badge-more">
-                          +{note.tags.length - 3}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </button>
-            );
-          })
-        )}
       </div>
     </aside>
   );

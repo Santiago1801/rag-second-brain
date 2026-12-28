@@ -2,17 +2,11 @@ import { useCallback, useEffect, useState } from "react";
 
 import { listGroups } from "../../shared/services/groupsService";
 import type { GraphQueryFilters, KnowledgeGraph } from "../../shared/types/graph";
-import { fetchKnowledgeGraph, rebuildSemanticGraph } from "../services/graphService";
-
-const DEFAULT_FILTERS: GraphQueryFilters = {
-  semanticThreshold: 0.72,
-  group: "",
-  tag: "",
-  search: "",
-  includeExplicit: true,
-  includeSemantic: true,
-  includeGroupEdges: false,
-};
+import {
+  DEFAULT_GRAPH_FILTERS,
+  fetchKnowledgeGraph,
+  rebuildSemanticGraph,
+} from "../services/graphService";
 
 function getErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error && error.message.trim().length > 0) {
@@ -24,7 +18,7 @@ function getErrorMessage(error: unknown, fallback: string): string {
 export function useKnowledgeGraph() {
   const [graph, setGraph] = useState<KnowledgeGraph | null>(null);
   const [groupColors, setGroupColors] = useState<Record<string, string>>({});
-  const [filters, setFilters] = useState<GraphQueryFilters>(DEFAULT_FILTERS);
+  const [filters, setFilters] = useState<GraphQueryFilters>(DEFAULT_GRAPH_FILTERS);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isRebuilding, setIsRebuilding] = useState<boolean>(false);
@@ -112,7 +106,7 @@ export function useKnowledgeGraph() {
   }, []);
 
   const resetFilters = useCallback(() => {
-    setFilters(DEFAULT_FILTERS);
+    setFilters(DEFAULT_GRAPH_FILTERS);
   }, []);
 
   const handleRebuildSemanticLinks = useCallback(async () => {

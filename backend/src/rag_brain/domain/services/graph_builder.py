@@ -285,7 +285,7 @@ def assemble_knowledge_graph(
     explicit_edges: Sequence[GraphEdge],
     semantic_edges: Sequence[GraphEdge],
     *,
-    semantic_threshold: float = 0.72,
+    semantic_threshold: float = 0.60,
     group_filter: str | None = None,
     tag_filter: str | None = None,
     search_query: str | None = None,

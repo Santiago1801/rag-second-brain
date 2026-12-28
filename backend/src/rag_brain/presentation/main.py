@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from rag_brain.domain.exceptions import (
+    BackupRestoreFailedError,
     ConfigurationError,
     ConversationNotFoundError,
     DeckNotFoundError,
@@ -19,6 +22,7 @@ from rag_brain.domain.exceptions import (
     GroupNotFoundError,
     InsufficientStudyMaterialError,
     InvalidBackupArchiveError,
+    InvalidCredentialsError,
     InvalidGroupError,
     InvalidNoteError,
     NoteNotFoundError,
@@ -27,10 +31,13 @@ from rag_brain.domain.exceptions import (
     ProviderConnectionError,
     QuizNotFoundError,
     StructuredGenerationError,
+    TooManyLoginAttemptsError,
     UnsupportedFileFormatError,
 )
 from rag_brain.infrastructure.config.settings import Settings
-from rag_brain.presentation.dependencies import get_settings
+from rag_brain.presentation.auth_middleware import AuthenticationMiddleware
+from rag_brain.presentation.dependencies import build_auth_services, get_settings
+from rag_brain.presentation.routers.auth import router as auth_router
 from rag_brain.presentation.routers.backup import router as backup_router
 from rag_brain.presentation.routers.chat import router as chat_router
 from rag_brain.presentation.routers.documents import router as documents_router
@@ -52,6 +59,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         description="Local-first Second Brain and active learning backend.",
     )
 
+    auth = build_auth_services(resolved_settings)
+    app.state.auth = auth
+    if auth is not None:
+        app.add_middleware(
+            AuthenticationMiddleware,
+            tokens=auth.tokens,
+            trusted_origins=resolved_settings.cors_origin_list(),
+        )
+
+    # Added last so it is outermost: 401 responses also need the CORS headers.
     app.add_middleware(
         CORSMiddleware,
         allow_origins=resolved_settings.cors_origin_list(),
@@ -60,6 +77,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["*"],
         expose_headers=["Content-Disposition"],
     )
+
+    @app.exception_handler(RequestValidationError)
+    async def handle_request_validation_error(
+        _request: Request,
+        exc: RequestValidationError,
+    ) -> JSONResponse:
+        # Same body as FastAPI's default minus `input`: it would echo passwords and API keys,
+        # and values such as lone surrogates or NaN cannot be serialized back.
+        errors = [
+            {key: value for key, value in error.items() if key != "input"}
+            for error in exc.errors()
+        ]
+        return JSONResponse(status_code=422, content={"detail": jsonable_encoder(errors)})
 
     @app.exception_handler(ConfigurationError)
     async def handle_configuration_error(
@@ -194,12 +224,37 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> JSONResponse:
         return JSONResponse(status_code=400, content={"detail": str(exc)})
 
+    @app.exception_handler(BackupRestoreFailedError)
+    async def handle_backup_restore_failed_error(
+        _request: Request,
+        exc: BackupRestoreFailedError,
+    ) -> JSONResponse:
+        return JSONResponse(status_code=500, content={"detail": str(exc)})
+
     @app.exception_handler(PayloadTooLargeError)
     async def handle_payload_too_large_error(
         _request: Request,
         exc: PayloadTooLargeError,
     ) -> JSONResponse:
         return JSONResponse(status_code=413, content={"detail": str(exc)})
+
+    @app.exception_handler(InvalidCredentialsError)
+    async def handle_invalid_credentials_error(
+        _request: Request,
+        exc: InvalidCredentialsError,
+    ) -> JSONResponse:
+        return JSONResponse(status_code=401, content={"detail": str(exc)})
+
+    @app.exception_handler(TooManyLoginAttemptsError)
+    async def handle_too_many_login_attempts_error(
+        _request: Request,
+        exc: TooManyLoginAttemptsError,
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=429,
+            content={"detail": str(exc)},
+            headers={"Retry-After": str(exc.retry_after_seconds)},
+        )
 
     @app.exception_handler(DomainError)
     async def handle_domain_error(
@@ -208,6 +263,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> JSONResponse:
         return JSONResponse(status_code=400, content={"detail": str(exc)})
 
+    app.include_router(auth_router)
     app.include_router(health_router)
     app.include_router(groups_router)
     app.include_router(notes_router)

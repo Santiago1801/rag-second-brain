@@ -1,0 +1,248 @@
+/* Knowledge graph: full-screen canvas with floating panels. */
+.graph-workspace {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  justify-content: space-between;
+  min-height: calc(100dvh - 52px - 3 * var(--gap));
+  pointer-events: none;
+}
+
+.graph-workspace > * {
+  pointer-events: auto;
+}
+
+.graph-canvas-stage {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* The canvas also covers the area behind the header. */
+.graph-workspace .graph-canvas-stage {
+  position: fixed;
+  inset: 0;
+}
+
+.graph-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  text-align: center;
+}
+
+.graph-empty-state h2 {
+  margin: 0 0 6px;
+}
+
+.graph-fit-btn {
+  position: absolute;
+  bottom: var(--gap);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.connections-stage .graph-fit-btn {
+  top: 0;
+  right: 0;
+  bottom: auto;
+  left: auto;
+  transform: none;
+}
+
+.graph-filters,
+.graph-inspector {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 52px - 3 * var(--gap));
+  padding: 20px;
+  overflow-y: auto;
+}
+
+.graph-filters {
+  gap: 14px;
+  width: 252px;
+}
+
+.graph-filters > * {
+  flex: none;
+}
+
+.graph-filters-header,
+.graph-slider-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.graph-filters-header .link-btn {
+  margin: -8px 0;
+}
+
+.graph-stats,
+.graph-empty-sub {
+  font-size: 13px;
+}
+
+.graph-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--control-height);
+  cursor: pointer;
+}
+
+.graph-line-sample {
+  width: 26px;
+  border-top: 2px solid rgba(226, 232, 245, 0.8);
+}
+
+.graph-line-dashed {
+  border-top-style: dashed;
+}
+
+.graph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin: 0;
+  padding: 14px 0 0;
+  border-top: 1px solid var(--divider);
+  font-size: 13px;
+  list-style: none;
+}
+
+.graph-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.graph-inspector {
+  gap: 12px;
+  width: 312px;
+}
+
+.graph-inspector > * {
+  flex-shrink: 0;
+}
+
+.graph-inspector-header {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+}
+
+.graph-inspector-header .icon-btn {
+  margin: -10px -10px -10px auto;
+}
+
+.graph-inspector-title {
+  margin: 0;
+  font-size: 25px;
+  line-height: 1.14;
+  overflow-wrap: anywhere;
+}
+
+.graph-inspector-excerpt {
+  margin: 0;
+  color: var(--text-soft);
+  overflow-wrap: anywhere;
+}
+
+.graph-inspector-path {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.graph-inspector-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.graph-inspector-actions .btn-primary {
+  grid-column: 1 / -1;
+}
+
+.graph-inspector-actions .btn-compact {
+  padding: 0 8px;
+}
+
+.graph-inspector h3 {
+  margin: 4px 0;
+  letter-spacing: 0;
+}
+
+.graph-connection-list {
+  margin: 0 -10px;
+  padding: 0;
+  list-style: none;
+}
+
+.graph-connection-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: var(--control-height);
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--text);
+  font-size: 14px;
+  text-align: left;
+}
+
+.graph-connection-item:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+.graph-connection-item .muted {
+  flex-shrink: 0;
+  max-width: 45%;
+  margin-left: auto;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.graph-connection-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1000px) {
+  .graph-workspace {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--gap);
+  }
+
+  .graph-workspace .graph-canvas-stage {
+    position: relative;
+    inset: auto;
+    height: 62dvh;
+  }
+
+  .graph-filters,
+  .graph-inspector {
+    width: 100%;
+    max-height: none;
+  }
+
+  .graph-inspector {
+    order: -1;
+  }
+
+  .graph-workspace .graph-canvas-stage {
+    order: -2;
+  }
+}

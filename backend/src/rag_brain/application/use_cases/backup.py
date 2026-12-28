@@ -9,7 +9,7 @@ import zipfile
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import PurePosixPath
-from typing import Protocol
+from typing import NoReturn, Protocol
 
 from rag_brain.application.use_cases.ingestion import ReindexAllResult
 from rag_brain.domain.entities.backup import (
@@ -20,14 +20,21 @@ from rag_brain.domain.entities.backup import (
 )
 from rag_brain.domain.entities.graph import GraphRebuildResult
 from rag_brain.domain.exceptions import (
+    BackupRestoreFailedError,
     DomainError,
+    FileSwapRollbackError,
     InvalidBackupArchiveError,
     PayloadTooLargeError,
     ProviderConnectionError,
 )
-from rag_brain.domain.ports.backup_ports import BackupDataPort, BackupFileArchivePort
+from rag_brain.domain.ports.backup_ports import (
+    BackupDataPort,
+    BackupFileArchivePort,
+    SafetyBackupStoragePort,
+)
 
 APP_VERSION = "0.1.0"
+SAFETY_BACKUP_FILENAME_PREFIX = "pre-restore-"
 MANIFEST_ENTRY = "manifest.json"
 DATABASE_ENTRY = "database.json"
 ALLOWED_USER_PREFIXES = ("notes", "imports")
@@ -186,50 +193,62 @@ class ExportBackupUseCase:
         self._backup_files_port = backup_files_port
 
     def execute(self) -> BackupExportBundle:
-        snapshot = self._backup_data_port.export_logical_snapshot()
-        raw_files = self._backup_files_port.list_user_files()
-
-        safe_files: list[tuple[str, bytes]] = []
-        for relative_path, content in sorted(raw_files, key=lambda item: item[0]):
-            normalized = _validate_user_relative_path(relative_path)
-            safe_files.append((normalized, content))
-
-        created_at = datetime.now(UTC)
-        manifest = BackupManifest(
-            format_version=BACKUP_FORMAT_VERSION,
-            created_at=created_at,
-            app_version=APP_VERSION,
-            document_count=_count_table_rows(snapshot, "documents"),
-            conversation_count=_count_table_rows(snapshot, "chat_conversations"),
-            deck_count=_count_table_rows(snapshot, "study_decks"),
-            flashcard_count=_count_table_rows(snapshot, "flashcards"),
-            quiz_count=_count_table_rows(snapshot, "quiz_sessions"),
-            file_count=len(safe_files),
-            includes_embeddings=False,
+        return _build_backup_bundle(
+            self._backup_data_port.export_logical_snapshot(),
+            self._backup_files_port.list_user_files(),
+            filename_prefix="second-brain-backup-",
         )
 
-        manifest_dict = asdict(manifest)
-        manifest_dict["created_at"] = manifest.created_at.isoformat()
 
-        buffer = io.BytesIO()
-        with zipfile.ZipFile(buffer, mode="w", compression=zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr(
-                MANIFEST_ENTRY,
-                json.dumps(manifest_dict, ensure_ascii=False, indent=2),
-            )
-            archive.writestr(
-                DATABASE_ENTRY,
-                json.dumps(snapshot, ensure_ascii=False, indent=2),
-            )
-            for relative_path, file_bytes in safe_files:
-                archive.writestr(f"files/{relative_path}", file_bytes)
+def _build_backup_bundle(
+    snapshot: dict[str, object],
+    raw_files: list[tuple[str, bytes]],
+    *,
+    filename_prefix: str,
+    timestamp_format: str = "%Y%m%d-%H%M%S",
+) -> BackupExportBundle:
+    """Pack a logical snapshot and user files into a portable `.zip` backup."""
+    safe_files: list[tuple[str, bytes]] = []
+    for relative_path, content in sorted(raw_files, key=lambda item: item[0]):
+        normalized = _validate_user_relative_path(relative_path)
+        safe_files.append((normalized, content))
 
-        filename = f"second-brain-backup-{created_at.strftime('%Y%m%d-%H%M%S')}.zip"
-        return BackupExportBundle(
-            filename=filename,
-            zip_bytes=buffer.getvalue(),
-            manifest=manifest,
+    created_at = datetime.now(UTC)
+    manifest = BackupManifest(
+        format_version=BACKUP_FORMAT_VERSION,
+        created_at=created_at,
+        app_version=APP_VERSION,
+        document_count=_count_table_rows(snapshot, "documents"),
+        conversation_count=_count_table_rows(snapshot, "chat_conversations"),
+        deck_count=_count_table_rows(snapshot, "study_decks"),
+        flashcard_count=_count_table_rows(snapshot, "flashcards"),
+        quiz_count=_count_table_rows(snapshot, "quiz_sessions"),
+        file_count=len(safe_files),
+        includes_embeddings=False,
+    )
+
+    manifest_dict = asdict(manifest)
+    manifest_dict["created_at"] = manifest.created_at.isoformat()
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, mode="w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(
+            MANIFEST_ENTRY,
+            json.dumps(manifest_dict, ensure_ascii=False, indent=2),
         )
+        archive.writestr(
+            DATABASE_ENTRY,
+            json.dumps(snapshot, ensure_ascii=False, indent=2),
+        )
+        for relative_path, file_bytes in safe_files:
+            archive.writestr(f"files/{relative_path}", file_bytes)
+
+    filename = f"{filename_prefix}{created_at.strftime(timestamp_format)}.zip"
+    return BackupExportBundle(
+        filename=filename,
+        zip_bytes=buffer.getvalue(),
+        manifest=manifest,
+    )
 
 
 class ImportBackupUseCase:
@@ -242,8 +261,10 @@ class ImportBackupUseCase:
         reindex_use_case: ReindexRunner,
         rebuild_graph_use_case: GraphRebuildRunner,
         *,
+        safety_backup_port: SafetyBackupStoragePort,
         limits: ArchiveLimits | None = None,
     ) -> None:
+        self._safety_backup_port = safety_backup_port
         self._backup_data_port = backup_data_port
         self._backup_files_port = backup_files_port
         self._reindex_use_case = reindex_use_case
@@ -305,16 +326,44 @@ class ImportBackupUseCase:
 
         snapshot = _validate_database_snapshot(database_raw)
 
+        # 1. Keep a copy of the current state; abort before any change if it cannot be saved.
+        previous_snapshot = self._backup_data_port.export_logical_snapshot()
+        safety_bundle = _build_backup_bundle(
+            previous_snapshot,
+            self._backup_files_port.list_user_files(),
+            filename_prefix=SAFETY_BACKUP_FILENAME_PREFIX,
+            # Microseconds keep two restores in the same second from sharing one safety backup.
+            timestamp_format="%Y%m%d-%H%M%S-%f",
+        )
+        safety_backup_path = self._save_safety_backup(safety_bundle)
+
+        # 2. Stage files next to the live ones; nothing visible changes yet.
+        try:
+            files_restored = self._backup_files_port.stage_user_files(extracted_files)
+        except BaseException:
+            self._backup_files_port.discard_staged_files()
+            raise
+
+        # 3. Replace the database in a single transaction (rolled back by the adapter on error).
         try:
             restored_counts = self._backup_data_port.restore_logical_snapshot(snapshot)
         except InvalidBackupArchiveError:
+            self._backup_files_port.discard_staged_files()
             raise
         except (KeyError, TypeError, ValueError) as exc:
+            self._backup_files_port.discard_staged_files()
             raise InvalidBackupArchiveError(
                 f"Backup `database.json` contains malformed records: {exc}"
             ) from exc
+        except BaseException:
+            self._backup_files_port.discard_staged_files()
+            raise
 
-        files_restored = self._backup_files_port.replace_user_files(extracted_files)
+        # 4. Swap the folders; if that fails, put the previous database back.
+        try:
+            self._backup_files_port.commit_staged_files()
+        except Exception as swap_error:
+            self._compensate_failed_swap(previous_snapshot, safety_backup_path, swap_error)
 
         reindexed_documents = 0
         reindex_warning: str | None = None
@@ -353,4 +402,39 @@ class ImportBackupUseCase:
             files_restored=files_restored,
             reindexed_documents=reindexed_documents,
             reindex_warning=reindex_warning,
+            safety_backup_path=safety_backup_path,
         )
+
+    def _save_safety_backup(self, bundle: BackupExportBundle) -> str:
+        return self._safety_backup_port.save_safety_backup(bundle.filename, bundle.zip_bytes)
+
+    def _compensate_failed_swap(
+        self,
+        previous_snapshot: dict[str, object],
+        safety_backup_path: str,
+        swap_error: Exception,
+    ) -> NoReturn:
+        try:
+            self._backup_data_port.restore_logical_snapshot(previous_snapshot)
+        except Exception as compensation_error:
+            raise BackupRestoreFailedError(
+                f"Restore failed while replacing files ({swap_error}) and the previous database "
+                f"could not be put back ({compensation_error}). Restore it manually from the "
+                f"safety backup '{safety_backup_path}'."
+            ) from compensation_error
+        finally:
+            try:
+                self._backup_files_port.discard_staged_files()
+            except OSError:
+                pass  # the staging folder is harmless leftover; the next restore reports it
+        if isinstance(swap_error, FileSwapRollbackError):
+            raise BackupRestoreFailedError(
+                f"Restore failed while replacing files and the folders could not be put back: "
+                f"{swap_error} The previous database was restored; restore your files manually "
+                f"from there or from the safety backup '{safety_backup_path}'."
+            ) from swap_error
+        raise BackupRestoreFailedError(
+            f"Restore failed while replacing files ({swap_error}). Your previous notes and "
+            f"database were put back; reindex your documents. A safety backup is at "
+            f"'{safety_backup_path}'."
+        ) from swap_error

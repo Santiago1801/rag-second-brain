@@ -314,7 +314,7 @@ export function AIProviderSettingsPanel({
                       className="text-input"
                       value={embeddingModel}
                       onChange={(event) => setEmbeddingModel(event.target.value)}
-                      placeholder="text-embedding-nomic-embed-text-v1.5"
+                      placeholder="text-embedding-bge-m3"
                       required
                       disabled={isSaving || isResetting}
                     />

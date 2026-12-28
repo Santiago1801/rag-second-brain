@@ -21,6 +21,7 @@ class BackupImportResponse(BaseModel):
     files_restored: int
     reindexed_documents: int
     reindex_warning: str | None = None
+    safety_backup_path: str | None = None
 
     @classmethod
     def from_domain(cls, result: BackupImportResult) -> BackupImportResponse:
@@ -36,4 +37,5 @@ class BackupImportResponse(BaseModel):
             files_restored=result.files_restored,
             reindexed_documents=result.reindexed_documents,
             reindex_warning=result.reindex_warning,
+            safety_backup_path=result.safety_backup_path,
         )

@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from sqlalchemy.orm import Session, sessionmaker
 
+from rag_brain.application.use_cases.auth import LoginUseCase
 from rag_brain.application.use_cases.backup import (
     ArchiveLimits,
     ExportBackupUseCase,
@@ -68,6 +70,8 @@ from rag_brain.application.use_cases.settings import (
     resolve_effective_ai_profile,
 )
 from rag_brain.domain.entities.ai_config import RuntimeAIProfile
+from rag_brain.domain.ports.auth_ports import SessionTokenPort
+from rag_brain.domain.services.login_throttle import LoginThrottle
 from rag_brain.infrastructure.ai.openai_compatible_adapter import (
     OpenAICompatibleChatAdapter,
     OpenAICompatibleEmbeddingAdapter,
@@ -91,7 +95,11 @@ from rag_brain.infrastructure.db.postgres_learning_repository import (
 from rag_brain.infrastructure.db.postgres_note_repository import PostgresNoteRepository
 from rag_brain.infrastructure.db.session import create_session_factory
 from rag_brain.infrastructure.parsers.document_parsers import DocumentParserRegistry
-from rag_brain.infrastructure.storage.local_backup_storage import LocalBackupFileStorage
+from rag_brain.infrastructure.security.hmac_session_tokens import HmacSessionTokens
+from rag_brain.infrastructure.storage.local_backup_storage import (
+    LocalBackupFileStorage,
+    LocalSafetyBackupStorage,
+)
 from rag_brain.infrastructure.storage.local_import_storage import LocalImportStorage
 from rag_brain.infrastructure.storage.local_note_storage import LocalMarkdownNoteStorage
 from rag_brain.presentation.uploads import megabytes
@@ -608,6 +616,7 @@ def get_import_backup_use_case(
         backup_files_port=_get_backup_file_storage(settings.data_dir),
         reindex_use_case=get_reindex_all_documents_use_case(settings),
         rebuild_graph_use_case=get_rebuild_semantic_graph_cache_use_case(settings),
+        safety_backup_port=LocalSafetyBackupStorage(data_dir=Path(settings.data_dir)),
         limits=ArchiveLimits(
             max_entries=settings.max_backup_entries,
             max_entry_bytes=megabytes(settings.max_backup_uncompressed_mb),
@@ -658,3 +667,26 @@ def get_test_ai_connection_use_case(
             timeout_seconds=10.0,
         ),
     )
+
+
+@dataclass(frozen=True)
+class AuthServices:
+    """Authentication services of one application instance."""
+
+    login: LoginUseCase
+    tokens: SessionTokenPort
+
+
+def build_auth_services(settings: Settings) -> AuthServices | None:
+    """Wire authentication, or return None when it is disabled."""
+    credentials = settings.to_auth_credentials()
+    if credentials is None:
+        return None
+    tokens = HmacSessionTokens(credentials)
+    login = LoginUseCase(credentials=credentials, tokens=tokens, throttle=LoginThrottle())
+    return AuthServices(login=login, tokens=tokens)
+
+
+def get_auth_services(request: Request) -> AuthServices | None:
+    """Provide the services built by create_app, shared by every request."""
+    return request.app.state.auth

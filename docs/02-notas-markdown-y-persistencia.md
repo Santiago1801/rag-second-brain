@@ -264,3 +264,74 @@ npm run build
 En la interfaz (`http://localhost:5173`):
 1. En **Settings & Status → Categories & Groups** (o pulsando **Manage** en la barra lateral de Notes), crea una categoría nueva (ej. `Architecture`), vuelve a **Notes** y verifica que aparece en los filtros y en el selector del editor e importador con su color y descripción.
 2. En el editor, agrega etiquetas existentes desde el desplegable de **Tags** y escribe una nueva presionando `Enter` o `,`; comprueba que se muestran como badges removibles y aparecen en la tarjeta lateral al guardar.
+
+---
+
+## 6. Actualización: carpetas por categoría, borrado desde la lista y guardado directo de la categoría
+
+### Qué cambió
+
+- **Carpetas desplegables**: la lista lateral agrupa las notas por categoría, en el orden del catálogo, con su color y la cantidad de notas. Solo se abre automáticamente la carpeta de la nota activa. Al buscar, se muestran abiertas todas las carpetas con resultados.
+- **Borrado desde la lista**: cada nota tiene un botón de papelera con confirmación en la misma fila. Borrar una nota que no está abierta conserva lo que se esté editando.
+- **Guardado directo de la categoría**: al elegir una categoría en una nota existente, se guarda en el momento. Si hay cambios sin guardar en título, etiquetas o contenido, siguen pendientes hasta pulsar **Save**. En una nota nueva, la categoría se guarda al pulsar **Create**.
+
+### Por qué se diseñó así
+
+| Decisión | Motivo | Alternativa descartada |
+|---|---|---|
+| Enviar solo `group_name` en `PUT /api/v1/notes/{id}` | El endpoint ya admite actualizaciones parciales, así que no se guarda texto a medio escribir. | Guardar la nota completa al cambiar la categoría. |
+| Agrupar con la función pura `buildNoteFolders` | Separa la regla de agrupación de la interfaz (SRP) y no requiere cambios en la API. | Agrupar dentro del componente o crear un endpoint nuevo. |
+
+### Archivos
+
+- `frontend/src/notes/utils/noteFolders.ts` *(nuevo)*: agrupa las notas por categoría.
+- `frontend/src/notes/components/NoteListItem.tsx` *(nuevo)*: fila de nota con borrado y confirmación.
+- `frontend/src/notes/components/NoteListSidebar.tsx`: carpetas desplegables.
+- `frontend/src/notes/hooks/useNotes.ts`: operaciones `changeCategory` y `removeNote`.
+
+### Verificación
+
+1. Ejecuta `npm run build` en `frontend/`.
+2. En **Notes**, abre y cierra carpetas, y busca una nota que esté en una carpeta cerrada.
+3. Edita el contenido de una nota sin guardar y cambia su categoría: la nota pasa a la otra carpeta y el editor sigue mostrando `Unsaved changes`.
+4. Borra desde la lista otra nota distinta: el texto sin guardar se conserva.
+
+---
+
+## 7. Actualización: enlaces a secciones y exportación de documentos
+
+### Qué cambió
+
+- **Enlaces a secciones**: un índice como `[Planes y precios](#1-planes-y-precios)` ahora lleva a ese título dentro de la vista previa. Antes los títulos no tenían `id` y el enlace abría otra pestaña con la aplicación.
+- **Exportación por documento**: el botón **Export** de cada nota guardada ofrece Markdown (`.md`) y PDF, mediante el diálogo de impresión del navegador. Se exporta el texto que está en el editor, incluso si tiene cambios sin guardar.
+
+El respaldo `.zip` de **Settings** sigue siendo la forma de guardar y restaurar toda la base. El `.md` exportado contiene solo el texto, sin el frontmatter interno.
+
+### Por qué se diseñó así
+
+| Decisión | Motivo | Alternativa descartada |
+|---|---|---|
+| Plugin de rehype propio (`rehypeHeadingAnchors`) con las reglas de GitHub | Es una función pura y corta, conserva los acentos y sirve igual para la vista previa y el PDF. El prefijo `heading-` evita choques con los `id` de la aplicación. | Instalar `rehype-slug`, que además no corrige los enlaces. |
+| PDF con el diálogo de impresión, desde un `iframe` con sus propios estilos | No agrega dependencias, funciona sin conexión y el texto del PDF se puede seleccionar. | Generarlo en el backend o con una librería de capturas. |
+| Pruebas con `node --test` | Node 22.18 o posterior ejecuta TypeScript directamente, así que no hace falta otra dependencia. | Instalar un framework de pruebas para dos utilidades puras. |
+
+### Archivos
+
+- `frontend/src/notes/utils/headingAnchors.ts` *(nuevo)*: `id` de los títulos y destino de los enlaces.
+- `frontend/src/notes/utils/exportFilename.ts` *(nuevo)*: nombre de archivo válido a partir del título.
+- `frontend/src/notes/services/printDocument.tsx` *(nuevo)*: documento para imprimir o guardar como PDF.
+- `frontend/src/notes/hooks/useNoteExport.ts` y `frontend/src/notes/components/ExportMenu.tsx` *(nuevos)*: menú **Export**.
+- `frontend/src/shared/utils/saveBlob.ts` *(nuevo)*: descarga compartida con el respaldo `.zip`.
+- `frontend/tests/` *(nuevo)*: pruebas de las utilidades puras.
+
+### Verificación
+
+```powershell
+cd frontend
+npm test
+npm run build
+```
+
+1. Abre una nota con índice y pulsa uno de sus enlaces en la vista previa: se desplaza hasta la sección.
+2. Pulsa **Export → Markdown (.md)** y comprueba el archivo descargado.
+3. Pulsa **Export → PDF or print** y elige *Guardar como PDF* como destino.

@@ -142,7 +142,7 @@ class IndexDocumentUseCase:
             raise EmptyDocumentContentError(document.title)
 
         try:
-            vectors = self._embedding_port.embed_texts([draft.content for draft in drafts])
+            vectors = self._embedding_port.embed_texts([draft.text_to_embed for draft in drafts])
             if len(vectors) != len(drafts):
                 raise ProviderConnectionError(
                     f"Embedding provider returned {len(vectors)} vectors for {len(drafts)} chunks."

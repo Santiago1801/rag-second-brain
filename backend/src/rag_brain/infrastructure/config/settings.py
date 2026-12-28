@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from rag_brain.domain.entities.ai_config import (
@@ -9,6 +10,7 @@ from rag_brain.domain.entities.ai_config import (
     ChatProviderConfig,
     EmbeddingProviderConfig,
 )
+from rag_brain.domain.entities.auth import AuthCredentials
 from rag_brain.domain.exceptions import ConfigurationError
 
 
@@ -35,6 +37,10 @@ class Settings(BaseSettings):
 
     data_dir: str = "../data"
     cors_origins: str = "http://localhost:5173"
+
+    auth_enabled: bool = False
+    auth_username: str = ""
+    auth_password: SecretStr = SecretStr("")
 
     max_document_upload_mb: int = 50
     max_backup_upload_mb: int = 500
@@ -68,6 +74,19 @@ class Settings(BaseSettings):
             api_key=self.ai_embedding_api_key,
             model=self.ai_embedding_model.strip(),
             dimensions=self.ai_embedding_dimensions,
+        )
+
+    def to_auth_credentials(self) -> AuthCredentials | None:
+        """Build the required credentials, or None when authentication is disabled."""
+        if not self.auth_enabled:
+            return None
+        if "*" in self.cors_origin_list():
+            raise ConfigurationError(
+                "AUTH_ENABLED is true, so CORS_ORIGINS must list exact origins instead of '*'."
+            )
+        return AuthCredentials(
+            username=self.auth_username.strip(),
+            password=self.auth_password.get_secret_value(),
         )
 
     def cors_origin_list(self) -> list[str]:

@@ -106,7 +106,7 @@ class AskRagRequest(BaseModel):
     conversation_id: str | None = None
     group_name: str | None = Field(default=None, max_length=120)
     document_ids: list[str] | None = None
-    top_k: int = Field(default=6, ge=1, le=20)
+    top_k: int = Field(default=12, ge=1, le=20)
 
 
 class CitationResponse(BaseModel):

@@ -6,6 +6,8 @@ import type {
   ReviewRating,
   StudyDeckSummary,
 } from "../../shared/types/learning";
+import { FocusHeader } from "./FocusHeader";
+import { SourceExcerpt } from "./SourceExcerpt";
 
 interface AnkiReviewSessionProps {
   deck: StudyDeckSummary;
@@ -19,16 +21,24 @@ interface AnkiReviewSessionProps {
   onExit: () => void;
 }
 
+function describeLastReview({ review_log: log }: ReviewFlashcardResponse): string {
+  const nextInterval =
+    log.new_interval_days === 0
+      ? "comes back in this session"
+      : `returns in ${log.new_interval_days} ${log.new_interval_days === 1 ? "day" : "days"}`;
+  return `Last card: ${log.rating}, ${nextInterval} (ease ${log.new_ease_factor.toFixed(2)})`;
+}
+
 const RATING_BUTTONS: ReadonlyArray<{
   rating: ReviewRating;
   label: string;
   hint: string;
   className: string;
 }> = [
-  { rating: "again", label: "Again", hint: "Repeat now", className: "anki-btn-again" },
-  { rating: "hard", label: "Hard", hint: "Shorter step", className: "anki-btn-hard" },
-  { rating: "good", label: "Good", hint: "Standard SM-2", className: "anki-btn-good" },
-  { rating: "easy", label: "Easy", hint: "Longer step", className: "anki-btn-easy" },
+  { rating: "again", label: "Again", hint: "Repeat now", className: "rating-again" },
+  { rating: "hard", label: "Hard", hint: "Shorter step", className: "rating-hard" },
+  { rating: "good", label: "Good", hint: "Standard SM-2", className: "rating-good" },
+  { rating: "easy", label: "Easy", hint: "Longer step", className: "rating-easy" },
 ];
 
 export function AnkiReviewSession({
@@ -51,132 +61,99 @@ export function AnkiReviewSession({
 
   if (!currentCard) {
     return (
-      <section className="focus-shell">
-        <div className="focus-topbar">
-          <button type="button" className="btn-secondary btn-compact" onClick={onExit}>
-            &larr; Back to Decks
-          </button>
-          <span className="focus-title">{deck.title}</span>
-          <span className="badge badge-ok">Session Complete</span>
-        </div>
-
-        <div className="card focus-card anki-complete-card">
-          <h2 className="focus-heading">All Due Cards Reviewed</h2>
+      <>
+        <FocusHeader
+          backLabel="Learning"
+          title={deck.title}
+          detail={`${reviewedCount} reviewed`}
+          onBack={onExit}
+        />
+        <section className="focus-card focus-card-centered glass">
+          <h1 className="focus-score">All done</h1>
           <p className="muted">
-            Completed <strong>{reviewedCount}</strong> review(s) in this session
-            {againCount > 0 ? ` (${againCount} reinforced after "Again")` : ""}.
+            {reviewedCount} {reviewedCount === 1 ? "review" : "reviews"} in this session
+            {againCount > 0 ? `, ${againCount} repeated after "Again"` : ""}.
           </p>
-          <button type="button" className="btn-primary" onClick={onExit}>
-            Return to Learning Hub
+          <button type="button" className="btn-primary btn-large" onClick={onExit}>
+            Back to Learning
           </button>
-        </div>
-      </section>
+        </section>
+      </>
     );
   }
 
+  const completedCount = reviewedCount - againCount;
+  const progressPercent = Math.round((completedCount / (completedCount + queue.length)) * 100);
+
   return (
-    <section className="focus-shell">
-      <div className="focus-topbar">
-        <button type="button" className="btn-secondary btn-compact" onClick={onExit}>
-          &larr; Exit Review
-        </button>
-        <span className="focus-title">{deck.title}</span>
-        <div className="anki-queue-badges">
-          <span className="badge badge-ok">Remaining: {queue.length}</span>
-          <span className="badge badge-neutral">Reviewed: {reviewedCount}</span>
-        </div>
-      </div>
+    <>
+      <FocusHeader
+        backLabel="Exit review"
+        title={deck.title}
+        detail={`${queue.length} remaining`}
+        onBack={onExit}
+      />
 
-      {lastReviewFeedback && (
-        <div className="anki-schedule-pill">
-          Last rating: <strong>{lastReviewFeedback.review_log.rating.toUpperCase()}</strong> &middot;
-          Next interval:{" "}
-          <strong>
-            {lastReviewFeedback.review_log.new_interval_days === 0
-              ? "Today (re-queued)"
-              : `${lastReviewFeedback.review_log.new_interval_days} day(s)`}
-          </strong>{" "}
-          &middot; EF:{" "}
-          <strong>{lastReviewFeedback.review_log.new_ease_factor.toFixed(2)}</strong>
+      <section className="focus-card glass" aria-label="Flashcard">
+        <div className="progress-track" aria-hidden="true">
+          <div className="progress-fill" style={{ width: `${progressPercent}%` }} />
         </div>
-      )}
-
-      <article className="card focus-card anki-card">
-        <div className="anki-card-meta">
-          <div className="deck-card-meta-chips">
-            {currentCard.section_title && (
-              <span className="group-chip">{currentCard.section_title}</span>
-            )}
+        <p className="muted focus-meta">
+          <span>{currentCard.section_title}</span>
+          <span>
             {currentCard.lapses > 0 && (
-              <span className="badge badge-warn">Reinforce · {currentCard.lapses} lapse(s)</span>
+              <span className="text-warn">
+                {currentCard.lapses} {currentCard.lapses === 1 ? "lapse" : "lapses"} ·{" "}
+              </span>
             )}
-          </div>
-          <span className="muted anki-ef-meta">
-            Reps: {currentCard.repetitions} · EF: {currentCard.ease_factor.toFixed(2)}
+            {currentCard.repetitions} {currentCard.repetitions === 1 ? "review" : "reviews"} · Ease{" "}
+            {currentCard.ease_factor.toFixed(2)}
           </span>
-        </div>
-
-        <div className="anki-face anki-front">
-          <span className="field-label">Front</span>
-          <p className="anki-front-text">{currentCard.front}</p>
-        </div>
+        </p>
+        <h1 className="focus-prompt">{currentCard.front}</h1>
 
         {!isRevealed ? (
-          <div className="anki-reveal-row">
+          <div className="focus-actions focus-actions-centered">
             <button
               type="button"
-              className="btn-primary anki-reveal-btn"
+              className="btn-primary btn-large"
               onClick={() => setIsRevealed(true)}
             >
-              Reveal Answer
+              Reveal answer
             </button>
           </div>
         ) : (
           <>
-            <div className="anki-face anki-back">
-              <span className="field-label">Back</span>
-              <p className="anki-back-text">{currentCard.back}</p>
-            </div>
-
-            {(currentCard.source_excerpt || currentCard.document_id) && (
-              <div className="source-citation-box">
-                <div className="source-citation-header">
-                  <span className="field-label">Source Reference</span>
-                  {currentCard.document_id && (
-                    <button
-                      type="button"
-                      className="btn-secondary btn-xs"
-                      onClick={() => onOpenDocument(currentCard.document_id as string)}
-                    >
-                      Open Source Note
-                    </button>
-                  )}
-                </div>
-                {currentCard.source_excerpt && (
-                  <blockquote className="source-excerpt-quote">
-                    {currentCard.source_excerpt}
-                  </blockquote>
-                )}
-              </div>
-            )}
-
-            <div className="anki-rating-grid" role="group" aria-label="SM-2 Recall Rating">
-              {RATING_BUTTONS.map((btn) => (
+            <p className="review-answer">{currentCard.back}</p>
+            <SourceExcerpt
+              excerpt={currentCard.source_excerpt}
+              documentId={currentCard.document_id}
+              linkLabel="Open source note"
+              onOpenDocument={onOpenDocument}
+            />
+            <div className="rating-grid" role="group" aria-label="How well did you remember?">
+              {RATING_BUTTONS.map((button) => (
                 <button
-                  key={btn.rating}
+                  key={button.rating}
                   type="button"
-                  className={`anki-rating-btn ${btn.className}`}
+                  className={`rating-btn ${button.className}`}
                   disabled={isSubmitting}
-                  onClick={() => void onRate(btn.rating)}
+                  onClick={() => void onRate(button.rating)}
                 >
-                  <span className="anki-rating-label">{btn.label}</span>
-                  <span className="anki-rating-hint">{btn.hint}</span>
+                  <strong>{button.label}</strong>
+                  <span>{button.hint}</span>
                 </button>
               ))}
             </div>
           </>
         )}
-      </article>
-    </section>
+      </section>
+
+      {lastReviewFeedback && (
+        <p className="muted review-feedback" role="status">
+          {describeLastReview(lastReviewFeedback)}
+        </p>
+      )}
+    </>
   );
 }

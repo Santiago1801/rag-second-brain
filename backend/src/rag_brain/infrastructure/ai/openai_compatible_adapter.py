@@ -19,6 +19,11 @@ from rag_brain.domain.exceptions import (
 from rag_brain.domain.ports.ai_ports import ChatMessage
 
 
+def _reasoning_options(model: str) -> dict[str, Any]:
+    """gpt-oss misreads tables and fills gaps with its default effort; others may reject this."""
+    return {"reasoning_effort": "medium"} if "gpt-oss" in model.lower() else {}
+
+
 class OpenAICompatibleChatAdapter:
     """Implements ChatModelPort for any OpenAI-compatible HTTP endpoint."""
 
@@ -48,6 +53,7 @@ class OpenAICompatibleChatAdapter:
                 model=self._config.model,
                 messages=payload,
                 temperature=temperature,
+                **_reasoning_options(self._config.model),
             )
             if not response.choices:
                 raise ProviderConnectionError("AI provider returned an empty choices list.")

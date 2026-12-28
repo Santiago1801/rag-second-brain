@@ -25,7 +25,7 @@ router = APIRouter(prefix="/api/v1/graph", tags=["graph"])
 @router.get("", response_model=KnowledgeGraphResponse)
 def get_knowledge_graph(
     use_case: Annotated[GetKnowledgeGraphUseCase, Depends(get_knowledge_graph_use_case)],
-    semantic_threshold: Annotated[float, Query(ge=0.0, le=1.0)] = 0.72,
+    semantic_threshold: Annotated[float, Query(ge=0.0, le=1.0)] = 0.60,
     group: Annotated[str | None, Query()] = None,
     tag: Annotated[str | None, Query()] = None,
     search: Annotated[str | None, Query()] = None,

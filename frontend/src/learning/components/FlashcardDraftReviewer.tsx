@@ -1,6 +1,10 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import { SegmentedControl } from "../../shared/components/SegmentedControl";
 import type { EditableFlashcardDraft, StudyDeckSummary } from "../../shared/types/learning";
+import { FocusHeader } from "./FocusHeader";
+
+type SaveMode = "new" | "existing";
 
 interface FlashcardDraftReviewerProps {
   drafts: EditableFlashcardDraft[];
@@ -14,12 +18,16 @@ interface FlashcardDraftReviewerProps {
   onRemoveDraft: (clientId: string) => void;
   onAddBlankDraft: () => void;
   onSaveApproved: (options: {
-    mode: "new" | "existing";
+    mode: SaveMode;
     deckTitle: string;
     deckDescription: string;
     existingDeckId: string;
   }) => Promise<void>;
   onCancel: () => void;
+}
+
+function isReadyToSave(draft: EditableFlashcardDraft): boolean {
+  return draft.approved && draft.front.trim().length > 0 && draft.back.trim().length > 0;
 }
 
 export function FlashcardDraftReviewer({
@@ -33,203 +41,231 @@ export function FlashcardDraftReviewer({
   onSaveApproved,
   onCancel,
 }: FlashcardDraftReviewerProps) {
-  const [saveMode, setSaveMode] = useState<"new" | "existing">("new");
+  const [saveMode, setSaveMode] = useState<SaveMode>("new");
   const [deckTitle, setDeckTitle] = useState<string>(defaultDeckTitle);
   const [deckDescription, setDeckDescription] = useState<string>("");
   const [existingDeckId, setExistingDeckId] = useState<string>(existingDecks[0]?.id ?? "");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const previousCountRef = useRef<number>(drafts.length);
 
-  const approvedCount = drafts.filter(
-    (item) => item.approved && item.front.trim().length > 0 && item.back.trim().length > 0,
-  ).length;
+  // A card that was just added becomes the one being edited.
+  useEffect(() => {
+    const lastDraft = drafts[drafts.length - 1];
+    if (lastDraft && drafts.length > previousCountRef.current) {
+      setSelectedId(lastDraft.clientId);
+    }
+    previousCountRef.current = drafts.length;
+  }, [drafts]);
 
-  const handleSave = () => {
-    void onSaveApproved({
-      mode: saveMode,
-      deckTitle,
-      deckDescription,
-      existingDeckId,
-    });
+  const approvedCount = drafts.filter(isReadyToSave).length;
+  const selectedIndex = Math.max(
+    drafts.findIndex((draft) => draft.clientId === selectedId),
+    0,
+  );
+  const selectedDraft = drafts[selectedIndex];
+
+  const handleDiscard = (clientId: string) => {
+    const neighbor = drafts[selectedIndex + 1] ?? drafts[selectedIndex - 1];
+    setSelectedId(neighbor?.clientId ?? null);
+    onRemoveDraft(clientId);
   };
 
   return (
-    <section className="draft-reviewer-shell">
-      <div className="focus-topbar">
-        <button type="button" className="btn-secondary btn-compact" onClick={onCancel}>
-          &larr; Cancel
-        </button>
-        <span className="focus-title">Review &amp; Edit Flashcard Drafts</span>
-        <span className="badge badge-ok">
-          {approvedCount} / {drafts.length} approved
-        </span>
-      </div>
+    <>
+      <FocusHeader
+        backLabel="Cancel"
+        title="Flashcard drafts"
+        detail={`${approvedCount} of ${drafts.length} approved`}
+        onBack={onCancel}
+      />
 
-      <div className="card draft-save-bar">
-        <div className="draft-save-mode-row">
-          <div className="scope-mode-group">
+      <div className="draft-layout">
+        <section className="draft-list glass" aria-label="Draft cards">
+          <div className="draft-list-header">
+            <h2 className="panel-title">Drafts</h2>
             <button
               type="button"
-              className={`filter-pill ${saveMode === "new" ? "filter-pill-active" : ""}`}
-              onClick={() => setSaveMode("new")}
-              disabled={isSaving}
-            >
-              Save as New Deck
-            </button>
-            <button
-              type="button"
-              className={`filter-pill ${saveMode === "existing" ? "filter-pill-active" : ""}`}
-              onClick={() => setSaveMode("existing")}
-              disabled={isSaving || existingDecks.length === 0}
-            >
-              Add to Existing Deck
-            </button>
-          </div>
-
-          <div className="draft-save-actions">
-            <button
-              type="button"
-              className="btn-secondary btn-compact"
+              className="link-btn"
               onClick={onAddBlankDraft}
               disabled={isSaving}
             >
-              + Blank Card
+              Add blank
             </button>
-            <button
-              type="button"
-              className="btn-primary"
-              onClick={handleSave}
-              disabled={isSaving || approvedCount === 0}
+          </div>
+          {drafts.map((draft, index) => (
+            <div
+              key={draft.clientId}
+              className={`list-row draft-row ${
+                draft.clientId === selectedDraft?.clientId ? "list-row-active" : ""
+              }`}
             >
-              {isSaving ? "Saving..." : `Save ${approvedCount} Approved Card(s)`}
-            </button>
-          </div>
-        </div>
+              <input
+                type="checkbox"
+                aria-label={`Approve card ${index + 1}`}
+                checked={draft.approved}
+                disabled={isSaving}
+                onChange={(event) =>
+                  onUpdateDraft(draft.clientId, { approved: event.target.checked })
+                }
+              />
+              <button
+                type="button"
+                className={`draft-row-select ${draft.approved ? "" : "muted"}`}
+                aria-current={draft.clientId === selectedDraft?.clientId ? "true" : undefined}
+                onClick={() => setSelectedId(draft.clientId)}
+              >
+                {draft.front.trim() || `Card ${index + 1} (empty)`}
+              </button>
+            </div>
+          ))}
+        </section>
 
-        {saveMode === "new" ? (
-          <div className="draft-deck-fields">
-            <div className="field-group">
-              <label className="field-label" htmlFor="new-deck-title">
-                Deck Title
-              </label>
-              <input
-                id="new-deck-title"
-                type="text"
-                className="text-input"
-                value={deckTitle}
-                onChange={(event) => setDeckTitle(event.target.value)}
-                placeholder="e.g. Hexagonal Architecture & SM-2"
+        {selectedDraft ? (
+          <section className="draft-editor glass" aria-label={`Card ${selectedIndex + 1}`}>
+            <div className="draft-editor-header">
+              <h2>Card {selectedIndex + 1}</h2>
+              <button
+                type="button"
+                className="link-btn link-btn-danger"
                 disabled={isSaving}
-              />
-            </div>
-            <div className="field-group">
-              <label className="field-label" htmlFor="new-deck-description">
-                Description (Optional)
-              </label>
-              <input
-                id="new-deck-description"
-                type="text"
-                className="text-input"
-                value={deckDescription}
-                onChange={(event) => setDeckDescription(event.target.value)}
-                placeholder="Core concepts to reinforce with spaced repetition"
+                onClick={() => handleDiscard(selectedDraft.clientId)}
+              >
+                Discard
+              </button>
+              <button
+                type="button"
+                className={`btn-secondary ${selectedDraft.approved ? "draft-approved" : ""}`}
+                aria-pressed={selectedDraft.approved}
                 disabled={isSaving}
-              />
+                onClick={() =>
+                  onUpdateDraft(selectedDraft.clientId, { approved: !selectedDraft.approved })
+                }
+              >
+                {selectedDraft.approved ? "Approved" : "Approve"}
+              </button>
             </div>
-          </div>
-        ) : (
-          <div className="field-group">
-            <label className="field-label" htmlFor="existing-deck-select">
-              Target Study Deck
+            <label className="field-group">
+              <span className="field-label">Front</span>
+              <textarea
+                className="text-input draft-front"
+                rows={3}
+                placeholder="Question or recall prompt"
+                value={selectedDraft.front}
+                disabled={isSaving}
+                onChange={(event) =>
+                  onUpdateDraft(selectedDraft.clientId, { front: event.target.value })
+                }
+              />
             </label>
-            <select
-              id="existing-deck-select"
-              className="text-input"
-              value={existingDeckId}
-              onChange={(event) => setExistingDeckId(event.target.value)}
-              disabled={isSaving}
-            >
-              {existingDecks.map((deck) => (
-                <option key={deck.id} value={deck.id}>
-                  {deck.title} ({deck.stats.total_cards} cards)
-                </option>
-              ))}
-            </select>
-          </div>
+            <label className="field-group">
+              <span className="field-label">Back</span>
+              <textarea
+                className="text-input"
+                rows={5}
+                placeholder="Answer"
+                value={selectedDraft.back}
+                disabled={isSaving}
+                onChange={(event) =>
+                  onUpdateDraft(selectedDraft.clientId, { back: event.target.value })
+                }
+              />
+            </label>
+            <label className="field-group">
+              <span className="field-label">Section</span>
+              <input
+                type="text"
+                className="text-input"
+                placeholder="Optional"
+                value={selectedDraft.section_title ?? ""}
+                disabled={isSaving}
+                onChange={(event) =>
+                  onUpdateDraft(selectedDraft.clientId, {
+                    section_title: event.target.value || null,
+                  })
+                }
+              />
+            </label>
+            {selectedDraft.source_excerpt && (
+              <div className="draft-source">
+                <span className="field-label">From your note</span>
+                <p>{selectedDraft.source_excerpt}</p>
+              </div>
+            )}
+          </section>
+        ) : (
+          <section className="draft-editor glass">
+            <p className="empty-state">No drafts left. Add a blank card or cancel.</p>
+          </section>
         )}
-      </div>
 
-      <div className="draft-cards-list">
-        {drafts.map((draft, index) => (
-          <article
-            key={draft.clientId}
-            className={`card draft-card ${draft.approved ? "" : "draft-card-muted"}`}
-          >
-            <div className="draft-card-header">
-              <label className="draft-approve-toggle">
-                <input
-                  type="checkbox"
-                  checked={draft.approved}
-                  onChange={(event) =>
-                    onUpdateDraft(draft.clientId, { approved: event.target.checked })
-                  }
-                  disabled={isSaving}
-                />
-                <span>Card #{index + 1}</span>
-              </label>
-
-              <div className="draft-card-controls">
+        <section className="draft-save glass" aria-label="Save approved cards">
+          <h2 className="panel-title">Save to</h2>
+          <SegmentedControl<SaveMode>
+            label="Destination deck"
+            value={saveMode}
+            disabled={isSaving}
+            onChange={setSaveMode}
+            options={[
+              { value: "new", label: "New deck" },
+              { value: "existing", label: "Existing", disabled: existingDecks.length === 0 },
+            ]}
+          />
+          {saveMode === "new" ? (
+            <>
+              <label className="field-group">
+                <span className="field-label">Title</span>
                 <input
                   type="text"
-                  className="text-input draft-section-input"
-                  value={draft.section_title ?? ""}
-                  onChange={(event) =>
-                    onUpdateDraft(draft.clientId, {
-                      section_title: event.target.value || null,
-                    })
-                  }
-                  placeholder="Section tag (optional)"
+                  className="text-input"
+                  value={deckTitle}
                   disabled={isSaving}
+                  onChange={(event) => setDeckTitle(event.target.value)}
                 />
-                <button
-                  type="button"
-                  className="btn-danger-outline btn-xs"
-                  onClick={() => onRemoveDraft(draft.clientId)}
+              </label>
+              <label className="field-group">
+                <span className="field-label">Description</span>
+                <input
+                  type="text"
+                  className="text-input"
+                  placeholder="Optional"
+                  value={deckDescription}
                   disabled={isSaving}
-                >
-                  Discard
-                </button>
-              </div>
-            </div>
-
-            <div className="draft-card-fields">
-              <div className="field-group">
-                <span className="field-label">Front (Question / Prompt)</span>
-                <textarea
-                  className="text-input draft-textarea"
-                  rows={2}
-                  value={draft.front}
-                  onChange={(event) => onUpdateDraft(draft.clientId, { front: event.target.value })}
-                  disabled={isSaving}
+                  onChange={(event) => setDeckDescription(event.target.value)}
                 />
-              </div>
-
-              <div className="field-group">
-                <span className="field-label">Back (Answer)</span>
-                <textarea
-                  className="text-input draft-textarea"
-                  rows={3}
-                  value={draft.back}
-                  onChange={(event) => onUpdateDraft(draft.clientId, { back: event.target.value })}
-                  disabled={isSaving}
-                />
-              </div>
-            </div>
-
-            {draft.source_excerpt && (
-              <p className="muted draft-excerpt">Source excerpt: &ldquo;{draft.source_excerpt}&rdquo;</p>
-            )}
-          </article>
-        ))}
+              </label>
+            </>
+          ) : (
+            <label className="field-group">
+              <span className="field-label">Deck</span>
+              <select
+                className="text-input"
+                value={existingDeckId}
+                disabled={isSaving}
+                onChange={(event) => setExistingDeckId(event.target.value)}
+              >
+                {existingDecks.map((deck) => (
+                  <option key={deck.id} value={deck.id}>
+                    {deck.title} ({deck.stats.total_cards} cards)
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <button
+            type="button"
+            className="btn-primary btn-large"
+            disabled={isSaving || approvedCount === 0}
+            onClick={() =>
+              void onSaveApproved({ mode: saveMode, deckTitle, deckDescription, existingDeckId })
+            }
+          >
+            {isSaving
+              ? "Saving..."
+              : `Save ${approvedCount} ${approvedCount === 1 ? "card" : "cards"}`}
+          </button>
+          <p className="muted draft-save-hint">Only approved cards are saved.</p>
+        </section>
       </div>
-    </section>
+    </>
   );
 }

@@ -38,8 +38,10 @@ class _FakeCompletionsAPI:
     def __init__(self, *, reply: str = "", error: Exception | None = None):
         self._reply = reply
         self._error = error
+        self.last_request: dict[str, object] = {}
 
     def create(self, **kwargs: object) -> SimpleNamespace:
+        self.last_request = kwargs
         if self._error:
             raise self._error
         return SimpleNamespace(
@@ -130,6 +132,29 @@ def test_chat_adapter_generates_reply() -> None:
 
     reply = adapter.generate_reply([ChatMessage(role="user", content="Hi")])
     assert reply == "Hello from RAG!"
+
+
+@pytest.mark.parametrize(
+    ("model", "expected"),
+    [("openai/gpt-oss-20b", "medium"), ("gpt-4o-mini", None), ("qwen/qwen3.5-9b", None)],
+)
+def test_chat_adapter_asks_only_gpt_oss_for_more_reasoning(
+    model: str, expected: str | None
+) -> None:
+    client = _fake_client(reply="ok")
+    adapter = OpenAICompatibleChatAdapter(
+        config=ChatProviderConfig(
+            provider=AIProviderType.LMSTUDIO,
+            base_url="http://localhost:1234/v1",
+            api_key="lm-studio",
+            model=model,
+        ),
+        client=client,
+    )
+
+    adapter.generate_reply([ChatMessage(role="user", content="Hi")])
+
+    assert client.chat.completions.last_request.get("reasoning_effort") == expected
 
 
 def test_embedding_adapter_validates_and_orders_vectors() -> None:

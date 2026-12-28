@@ -1,29 +1,85 @@
-import { ChatComposer } from "./components/ChatComposer";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import { HeaderAction } from "../shared/components/AppShell";
+import { AskBar } from "../shared/components/AskBar";
+import { Banner } from "../shared/components/Banner";
 import { ChatMessageList } from "./components/ChatMessageList";
 import { ConversationSidebar } from "./components/ConversationSidebar";
 import { ScopeFilterBar } from "./components/ScopeFilterBar";
+import { SourcesPanel } from "./components/SourcesPanel";
 import { useRagChat } from "./hooks/useRagChat";
+import { findLastCitedMessage } from "./utils/citations";
 
 interface ChatWorkspaceProps {
   onOpenDocument: (documentId: string) => void;
+  /** Question asked from another workspace, sent once the chat is ready. */
+  pendingQuestion: string | null;
+  onPendingQuestionConsumed: () => void;
 }
 
-export function ChatWorkspace({ onOpenDocument }: ChatWorkspaceProps) {
+interface SourceSelection {
+  messageId: string;
+  citationIndex: number | null;
+}
+
+export function ChatWorkspace({
+  onOpenDocument,
+  pendingQuestion,
+  onPendingQuestionConsumed,
+}: ChatWorkspaceProps) {
   const state = useRagChat();
+  const { isLoadingConversations, messages, sendQuestion } = state;
+  const [selection, setSelection] = useState<SourceSelection | null>(null);
+  const sentQuestionRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!pendingQuestion || isLoadingConversations || sentQuestionRef.current === pendingQuestion) {
+      return;
+    }
+    sentQuestionRef.current = pendingQuestion;
+    onPendingQuestionConsumed();
+    void sendQuestion(pendingQuestion);
+  }, [isLoadingConversations, onPendingQuestionConsumed, pendingQuestion, sendQuestion]);
+
+  // A new answer takes over the panel; until then the selected one stays.
+  useEffect(() => {
+    setSelection(null);
+  }, [messages]);
+
+  const activeMessage = useMemo(
+    () =>
+      messages.find((message) => message.id === selection?.messageId) ??
+      findLastCitedMessage(messages),
+    [messages, selection],
+  );
+
+  const handleSelectSources = useCallback((messageId: string, citationIndex: number | null) => {
+    setSelection({ messageId, citationIndex });
+  }, []);
 
   return (
-    <div className="chat-workspace">
+    <div className="chat-workspace workspace-fill">
+      <HeaderAction>
+        <button
+          type="button"
+          className="btn-primary"
+          disabled={state.isSending}
+          onClick={state.startNewConversation}
+        >
+          New chat
+        </button>
+      </HeaderAction>
+
       <ConversationSidebar
         conversations={state.conversations}
         activeConversationId={state.activeConversationId}
-        isLoading={state.isLoadingConversations}
+        isLoading={isLoadingConversations}
         isSending={state.isSending}
-        onNewConversation={state.startNewConversation}
         onSelectConversation={(id) => void state.selectConversation(id)}
         onDeleteConversation={(id) => void state.removeConversation(id)}
       />
 
-      <section className="chat-main">
+      <section className="chat-main" aria-label="Conversation">
         <ScopeFilterBar
           scopeMode={state.scopeMode}
           selectedGroup={state.selectedGroup}
@@ -36,29 +92,29 @@ export function ChatWorkspace({ onOpenDocument }: ChatWorkspaceProps) {
           onToggleDocument={state.toggleDocumentId}
         />
 
-        {state.error && (
-          <div className="alert alert-error alert-dismissible chat-error-banner" role="alert">
-            <span>{state.error}</span>
-            <button
-              type="button"
-              className="alert-close"
-              onClick={state.dismissError}
-              aria-label="Dismiss error"
-            >
-              x
-            </button>
-          </div>
-        )}
+        <Banner kind="error" message={state.error} onDismiss={state.dismissError} />
 
         <ChatMessageList
-          messages={state.messages}
+          messages={messages}
           isLoading={state.isLoadingMessages}
           isSending={state.isSending}
-          onOpenDocument={onOpenDocument}
+          activeMessageId={activeMessage?.id ?? null}
+          onSelectSources={handleSelectSources}
         />
 
-        <ChatComposer disabled={state.isSending} onSend={state.sendQuestion} />
+        <AskBar
+          label="Ask a question over your indexed notes"
+          placeholder="Ask a question over your notes"
+          isBusy={state.isSending}
+          onAsk={(question) => void sendQuestion(question)}
+        />
       </section>
+
+      <SourcesPanel
+        citations={activeMessage?.citations ?? []}
+        highlightedIndex={selection?.citationIndex ?? null}
+        onOpenDocument={onOpenDocument}
+      />
     </div>
   );
 }

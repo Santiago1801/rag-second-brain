@@ -79,7 +79,7 @@ class AskRagUseCase:
         conversation_id: str | None = None,
         group_name: str | None = None,
         document_ids: Sequence[str] | None = None,
-        top_k: int = 6,
+        top_k: int = 12,
     ) -> AskRagResult:
         cleaned_question = question.strip()
         if not cleaned_question:
