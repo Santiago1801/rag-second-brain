@@ -6,7 +6,7 @@ import type {
 } from "../../shared/types/graph";
 
 export const DEFAULT_GRAPH_FILTERS: Readonly<GraphQueryFilters> = {
-  semanticThreshold: 0.72,
+  semanticThreshold: 0.6,
   group: "",
   tag: "",
   search: "",

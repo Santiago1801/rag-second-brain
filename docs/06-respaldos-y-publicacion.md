@@ -70,7 +70,7 @@ Puedes configurar el proveedor desde `.env` (valores por defecto) o directamente
 
 1. Abre **LM Studio** en tu equipo host y descarga:
    - Un modelo de **chat** (por ejemplo, `qwen2.5-7b-instruct` o `llama-3.1-8b-instruct`).
-   - Un modelo de **embeddings** (por ejemplo, `text-embedding-nomic-embed-text-v1.5`, dimensión `768`).
+   - Un modelo de **embeddings** (por ejemplo, `text-embedding-bge-m3`, dimensión `1024`).
 2. En la pestaña **Developer / Local Server** de LM Studio, carga ambos modelos e inicia el servidor HTTP en el puerto `1234`.
 3. Si el backend corre dentro de **Docker Compose**, activa la opción **Serve on Local Network** en LM Studio para aceptar peticiones desde `host.docker.internal`.
 4. En **Settings & Status → AI Provider Configuration**:

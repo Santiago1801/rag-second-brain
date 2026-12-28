@@ -90,7 +90,7 @@ class GetKnowledgeGraphUseCase:
     def execute(
         self,
         *,
-        semantic_threshold: float = 0.72,
+        semantic_threshold: float = 0.60,
         group_filter: str | None = None,
         tag_filter: str | None = None,
         search_query: str | None = None,

@@ -1,12 +1,11 @@
 """PostgreSQL adapter implementing ChunkRepositoryPort and HybridSearchPort.
 
 Uses pgvector cosine distance (`<=>`) and PostgreSQL full-text search
-(`tsvector` + `plainto_tsquery('simple', ...)` + `ts_rank_cd`).
+(`tsvector` + `to_tsquery('simple', ...)` + `ts_rank`, with more weight on section titles).
 """
 
 from __future__ import annotations
 
-import re
 from collections.abc import Sequence
 from typing import Any
 
@@ -14,23 +13,12 @@ from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from rag_brain.domain.entities.chunk import DocumentChunk, SearchHit
+from rag_brain.domain.services.search_terms import extract_search_terms
 from rag_brain.infrastructure.db.models import DocumentChunkModel
-
-_TOKEN_RE = re.compile(r"[0-9A-Za-zÀ-ÖØ-öø-ÿ_]{3,}")
 
 
 def _format_vector_literal(values: Sequence[float]) -> str:
     return "[" + ",".join(f"{float(v):.8f}" for v in values) + "]"
-
-
-def _build_or_tsquery(query_text: str) -> str:
-    tokens: list[str] = []
-    seen: set[str] = set()
-    for match in _TOKEN_RE.findall(query_text.lower()):
-        if match not in seen:
-            seen.add(match)
-            tokens.append(match)
-    return " | ".join(tokens[:16])
 
 
 class PostgresChunkRepository:
@@ -169,22 +157,23 @@ class PostgresChunkRepository:
         group_name: str | None = None,
         document_ids: Sequence[str] | None = None,
     ) -> list[SearchHit]:
-        cleaned = query_text.strip()
-        if top_k <= 0 or not cleaned:
+        terms = extract_search_terms(query_text)
+        if top_k <= 0 or not terms:
             return []
 
         extra_filters: list[str] = []
-        base_params: dict[str, Any] = {"top_k": top_k}
+        params: dict[str, Any] = {"top_k": top_k, "q": " | ".join(terms)}
         if group_name:
             extra_filters.append("d.group_name = :group_name")
-            base_params["group_name"] = group_name
+            params["group_name"] = group_name
         if document_ids:
             extra_filters.append("d.id = ANY(:document_ids)")
-            base_params["document_ids"] = list(document_ids)
+            params["document_ids"] = list(document_ids)
 
         extra_where = (" AND " + " AND ".join(extra_filters)) if extra_filters else ""
 
-        strict_sql = text(
+        # The generated column finds the rows through its index; the weights only order them.
+        sql = text(
             f"""
             SELECT
                 c.id AS chunk_id,
@@ -194,44 +183,21 @@ class PostgresChunkRepository:
                 d.file_path,
                 c.section_title,
                 c.content,
-                ts_rank_cd(c.content_tsv, plainto_tsquery('simple', :q)) AS score
+                ts_rank(
+                    setweight(to_tsvector('simple', c.section_title), 'A')
+                        || setweight(to_tsvector('simple', c.content), 'D'),
+                    to_tsquery('simple', :q)
+                ) AS score
             FROM document_chunks c
             JOIN documents d ON d.id = c.document_id
-            WHERE c.content_tsv @@ plainto_tsquery('simple', :q){extra_where}
-            ORDER BY score DESC
+            WHERE c.content_tsv @@ to_tsquery('simple', :q){extra_where}
+            ORDER BY score DESC, c.id
             LIMIT :top_k
             """
         )
 
         with self._session_factory() as session:
-            rows = session.execute(strict_sql, {**base_params, "q": cleaned}).mappings().all()
-            if not rows:
-                or_query = _build_or_tsquery(cleaned)
-                if or_query:
-                    fallback_sql = text(
-                        f"""
-                        SELECT
-                            c.id AS chunk_id,
-                            c.document_id,
-                            d.title AS document_title,
-                            d.group_name,
-                            d.file_path,
-                            c.section_title,
-                            c.content,
-                            ts_rank_cd(c.content_tsv, to_tsquery('simple', :q)) AS score
-                        FROM document_chunks c
-                        JOIN documents d ON d.id = c.document_id
-                        WHERE c.content_tsv @@ to_tsquery('simple', :q){extra_where}
-                        ORDER BY score DESC
-                        LIMIT :top_k
-                        """
-                    )
-                    rows = (
-                        session.execute(fallback_sql, {**base_params, "q": or_query})
-                        .mappings()
-                        .all()
-                    )
-
+            rows = session.execute(sql, params).mappings().all()
             return [
                 SearchHit(
                     chunk_id=str(row["chunk_id"]),

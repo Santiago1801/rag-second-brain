@@ -24,6 +24,11 @@ class ChunkDraft:
         if self.token_estimate <= 0:
             raise DomainError("token_estimate must be positive.")
 
+    @property
+    def text_to_embed(self) -> str:
+        """Content under its headings: a table or list alone rarely says what it is about."""
+        return f"{self.section_title}\n\n{self.content}" if self.section_title else self.content
+
 
 @dataclass(frozen=True, slots=True)
 class DocumentChunk:

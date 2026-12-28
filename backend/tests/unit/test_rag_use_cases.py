@@ -31,6 +31,7 @@ from rag_brain.domain.exceptions import (
 )
 from rag_brain.domain.ports.ai_ports import ChatMessage as LLMChatMessage
 from rag_brain.presentation.main import create_app
+from rag_brain.presentation.schemas.rag import AskRagRequest
 
 
 class _FakeNoteRepo:
@@ -392,6 +393,30 @@ def test_index_document_skips_when_already_indexed_unless_forced() -> None:
     assert forced.chunks_indexed == 1
     assert len(embedder.calls) == 2
     assert chunk_repo.chunks_by_doc[note.id][0].id != original_chunks[0].id
+
+
+def test_index_document_embeds_the_section_title_but_stores_only_the_content() -> None:
+    note_repo = _FakeNoteRepo()
+    chunk_repo = _FakeChunkRepo()
+    embedder = _FakeEmbeddingPort()
+    note = Note.create(
+        title="Business plan",
+        content="Intro without heading.\n\n## Prices\n\n| Pyme | 6000 |",
+        group_name="Work",
+    )
+    note_repo.save(note)
+
+    IndexDocumentUseCase(note_repo, chunk_repo, embedder).execute(note.id)
+
+    assert embedder.calls == [["Intro without heading.", "Prices\n\n| Pyme | 6000 |"]]
+    assert [chunk.content for chunk in chunk_repo.chunks_by_doc[note.id]] == [
+        "Intro without heading.",
+        "| Pyme | 6000 |",
+    ]
+
+
+def test_ask_request_sends_twelve_passages_by_default() -> None:
+    assert AskRagRequest(question="Prices?").top_k == 12
 
 
 def test_ask_rag_builds_grounded_prompt_persists_citations_and_applies_scope() -> None:

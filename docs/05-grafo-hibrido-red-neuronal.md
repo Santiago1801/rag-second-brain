@@ -32,7 +32,7 @@ document_chunks (pgvector)
         └── build_semantic_edges(threshold=0.45, max_neighbors_per_node=8)
               └── SemanticEdgeCachePort ──▶ tabla graph_semantic_edges
 
-[2. Consulta interactiva: GET /api/v1/graph?semantic_threshold=0.72&group=...&search=...]
+[2. Consulta interactiva: GET /api/v1/graph?semantic_threshold=0.60&group=...&search=...]
 NoteRepositoryPort.list_all()
   ├── build_explicit_edges()        [ [[wikilinks]] + #tags compartidos + grupo opcional ]
   ├── SemanticEdgeCachePort         [ WHERE similarity >= semantic_threshold (con lazy rebuild si está vacía) ]
@@ -124,7 +124,7 @@ docker compose exec backend uv run --no-dev python -m alembic upgrade head
 Invoke-RestMethod -Method Post -Uri "http://localhost:8000/api/v1/graph/rebuild" | ConvertTo-Json
 
 # 4. Consultar el grafo híbrido con un umbral semántico personalizado
-Invoke-RestMethod -Method Get -Uri "http://localhost:8000/api/v1/graph?semantic_threshold=0.72&include_explicit=true&include_semantic=true" | ConvertTo-Json -Depth 4
+Invoke-RestMethod -Method Get -Uri "http://localhost:8000/api/v1/graph?semantic_threshold=0.60&include_explicit=true&include_semantic=true" | ConvertTo-Json -Depth 4
 ```
 
 ### Paso 6 — Verificación visual e integración con Modo Aprendizaje
@@ -136,3 +136,17 @@ Invoke-RestMethod -Method Get -Uri "http://localhost:8000/api/v1/graph?semantic_
    - **Open Note:** abre directamente el editor Markdown en esa nota.
    - **Study This Note:** cambia a **Learning Mode** con esa nota preseleccionada en alcance de documentos.
    - **Study This Cluster:** cambia a **Learning Mode** precargando el nodo y todos sus vecinos visibles para generar un cuestionario o mazo de tarjetas del clúster completo.
+
+---
+
+## Actualización: umbral semántico para `bge-m3`
+
+El umbral predeterminado pasó de `0.72` a `0.60`, porque cada modelo de embeddings usa su propia escala de similitud. Se comparó con 12 notas de ejemplo de 6 temas (6 pares relacionados y 60 no relacionados):
+
+| Modelo y umbral | Pares relacionados visibles | Pares no relacionados visibles |
+|---|---|---|
+| `nomic-embed-text-v1.5` con `0.72` | 4 de 6 | 6 de 60 |
+| `bge-m3` con `0.72` | 1 de 6 | 0 de 60 |
+| `bge-m3` con `0.60` | 5 de 6 | 2 de 60 |
+
+Si cambias de modelo, ajusta el control **Semantic Similarity Threshold** y revisa estos valores.

@@ -66,8 +66,8 @@ Puedes elegir el proveedor desde `.env` o directamente desde **Settings & Status
 
 | Proveedor | Base URL | Modelo de Chat sugerido | Modelo de Embeddings sugerido (dim.) | API Key |
 |---|---|---|---|---|
-| **LM Studio (Docker)** | `http://host.docker.internal:1234/v1` | Modelo cargado localmente | `text-embedding-nomic-embed-text-v1.5` (`768`) | `lm-studio` (no requiere clave real) |
-| **LM Studio (Local)** | `http://localhost:1234/v1` | Modelo cargado localmente | `text-embedding-nomic-embed-text-v1.5` (`768`) | `lm-studio` (no requiere clave real) |
+| **LM Studio (Docker)** | `http://host.docker.internal:1234/v1` | Modelo cargado localmente | `text-embedding-bge-m3` (`1024`) | `lm-studio` (no requiere clave real) |
+| **LM Studio (Local)** | `http://localhost:1234/v1` | Modelo cargado localmente | `text-embedding-bge-m3` (`1024`) | `lm-studio` (no requiere clave real) |
 | **OpenAI** | `https://api.openai.com/v1` | `gpt-4o-mini` | `text-embedding-3-small` (`1536`) | Clave `sk-...` (solo local) |
 | **NVIDIA NIM** | `https://integrate.api.nvidia.com/v1` | `meta/llama-3.1-8b-instruct` | `nvidia/nv-embedqa-e5-v5` (`1024`) | Clave `nvapi-...` (solo local) |
 
