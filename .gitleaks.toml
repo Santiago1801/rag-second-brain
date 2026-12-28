@@ -1,0 +1,15 @@
+title = "Second Brain RAG"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Invented keys used by the settings tests"
+condition = "AND"
+paths = ['''^backend/tests/unit/test_runtime_settings\.py$''']
+regexes = [
+  '''^nvapi-test-secret-key-9999$''',
+  '''^sk-key-123456789$''',
+  '''^sk-test-secret-abcd1234$''',
+  '''^sk-probe-secret-1234$''',
+]

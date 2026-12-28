@@ -282,7 +282,9 @@ class PostgresBackupRepository:
                 for row in groups_rows:
                     raw_name = row.get("name")
                     if not isinstance(raw_name, str) or not raw_name.strip():
-                        raise InvalidBackupArchiveError("Backup group row is missing a valid 'name'.")
+                        raise InvalidBackupArchiveError(
+                            "Backup group row is missing a valid 'name'."
+                        )
                     try:
                         name = normalize_group_name(raw_name)
                         raw_color = row.get("color")
@@ -363,7 +365,9 @@ class PostgresBackupRepository:
                     )
                     restored_groups_count += 1
 
-                def _resolve_restored_group(raw_value: Any, *, fallback_default: bool) -> str | None:
+                def _resolve_restored_group(
+                    raw_value: Any, *, fallback_default: bool
+                ) -> str | None:
                     if not isinstance(raw_value, str) or not raw_value.strip():
                         return DEFAULT_GROUP_NAME if fallback_default else None
                     cleaned = " ".join(raw_value.split()).strip()

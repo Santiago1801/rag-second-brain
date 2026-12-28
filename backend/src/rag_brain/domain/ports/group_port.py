@@ -15,7 +15,7 @@ class GroupRepositoryPort(Protocol):
         ...
 
     def list_all_with_counts(self) -> list[GroupWithUsage]:
-        """Return all categories ordered with default first, then alphabetically, with doc counts."""
+        """Return all categories with doc counts, default first, then alphabetically."""
         ...
 
     def get_by_id(self, group_id: str) -> Group | None:

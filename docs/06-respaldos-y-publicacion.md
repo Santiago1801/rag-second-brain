@@ -164,8 +164,8 @@ git check-ignore -v .env data/settings.json data/notes/ejemplo.md data/imports/e
 # 2. Revisar todos los archivos rastreados y pendientes de commit
 git status
 
-# 3. Verificar que no existan claves reales en archivos versionados
-git grep -n -E "sk-[A-Za-z0-9]{16,}|nvapi-[A-Za-z0-9]{16,}" -- ":!docs/*"
+# 3. Buscar claves en todo el historial, no solo en los archivos actuales
+docker run --rm -v "${PWD}:/repo:ro" ghcr.io/gitleaks/gitleaks:latest git /repo --redact
 ```
 
 Checklist final:
@@ -175,3 +175,24 @@ Checklist final:
 - [ ] `.env.example` contiene únicamente valores de ejemplo (`change_me_local`, `lm-studio`) y ninguna credencial real.
 - [ ] `uv run python -m pytest -v` (incluyendo `test_architecture_boundaries.py`), `uv run ruff check .`, `npx tsc --noEmit` y `npm run build` pasan con código de salida `0`.
 - [ ] No se instalaron ni importaron frameworks RAG prohibidos (`langchain`, `llama_index`).
+- [ ] Ningún commit expone un correo, una captura o un nombre que no quieras hacer público.
+
+### Protecciones incluidas en el repositorio
+
+| Archivo | Qué hace | Por qué |
+|---|---|---|
+| `.github/workflows/ci.yml` | Ejecuta pruebas, linter, compilación y Gitleaks en cada pull request. | Ningún cambio llega a `main` sin comprobarse. |
+| `.gitleaks.toml` | Permite solo cuatro claves inventadas, y solo en el archivo de pruebas que las usa. | Excluir la carpeta de pruebas completa ocultaría una clave real. |
+| `.github/dependabot.yml` | Propone actualizaciones una vez al mes, agrupadas. | Mantiene las dependencias al día sin decenas de pull requests. |
+| `SECURITY.md` y `CONTRIBUTING.md` | Explican cómo reportar una vulnerabilidad en privado y cómo contribuir. | Evitan que un fallo se publique en un issue. |
+| `.dockerignore` | Deja fuera de las imágenes `.env` y los archivos locales. | El `COPY . .` del frontend los incluiría. |
+
+Las acciones de GitHub se fijan por su commit completo, no por etiqueta: una etiqueta se puede mover a código distinto. El workflow solo tiene permiso de lectura.
+
+### Ajustes de GitHub
+
+Con el plan gratuito, estas opciones solo están disponibles cuando el repositorio es público. Se activan en **Settings** justo después de publicarlo:
+
+1. **Rules → Rulesets:** en `main`, exigir pull request y los checks `Backend`, `Frontend` y `Secret scan`; bloquear el borrado y el force push.
+2. **Advanced Security:** activar *Secret scanning*, *Push protection*, *Dependabot alerts* y *Private vulnerability reporting*.
+3. **Actions → General:** exigir aprobación para ejecutar workflows de colaboradores externos.
