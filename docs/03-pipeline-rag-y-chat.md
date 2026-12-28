@@ -171,6 +171,7 @@ curl.exe -X POST "http://localhost:8000/api/v1/chat/ask" `
 - **Embeddings con contexto**: el vector de cada fragmento se calcula con los títulos de su sección (`ChunkDraft.text_to_embed`). El texto guardado y citado no cambia.
 - **Búsqueda por palabras**: `extract_search_terms` descarta las palabras vacías en español e inglés (`cuáles`, `son`, `the`), y una coincidencia en el título pesa más que una en el contenido.
 - **12 fragmentos por pregunta** en lugar de 6 (`top_k`, máximo 20).
+- **Citas**: el chat también reconoce `【1】`, el formato que escribe `gpt-oss`.
 
 ### Por qué se diseñó así
 
@@ -188,6 +189,23 @@ La pregunta "¿Cuáles son los planes y precios actuales?" no encontraba la tabl
 | Guardar los pesos en la columna `content_tsv` | Requiere una migración. Al consultar, el índice sigue filtrando y los pesos solo ordenan. |
 
 **Límite conocido con `nomic-embed-text-v1.5`**: fallan las preguntas que no comparten palabras con la nota, como "competidores" frente a "Alternativas existentes", y las hechas en otro idioma.
+
+### Respuestas sin inventos
+
+- Las instrucciones del modelo le piden decidir primero si una fuente responde la pregunta, copiar los datos exactos y citar cada uno.
+- A los modelos `gpt-oss` se les pide razonamiento medio (`reasoning_effort`). Otros modelos no reciben la opción, porque algunos la rechazan.
+- El chat muestra un aviso cuando la respuesta no cita ninguna fuente.
+
+Se midieron 3 preguntas difíciles, 8 veces cada una. Una respuesta es incorrecta si inventa un dato o lee mal la tabla de planes:
+
+| Configuración | Incorrectas |
+|---|---|
+| Instrucciones anteriores | 9 de 24 |
+| Instrucciones nuevas | 5 de 24 |
+| Instrucciones anteriores y razonamiento medio | 8 de 24 |
+| Instrucciones nuevas y razonamiento medio | 0 de 24 |
+
+El problema se reduce, pero no desaparece: en una prueba posterior en la aplicación, "¿En qué se gasta la plata?" volvió a agregar un dato que no está en la nota en 1 de 2 intentos, con cita incluida. Una cita no garantiza que el dato sea correcto: conviene abrir la fuente cuando importe.
 
 ### Modelo de embeddings: `bge-m3`
 

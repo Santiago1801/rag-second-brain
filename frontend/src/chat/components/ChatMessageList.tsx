@@ -3,7 +3,7 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import type { ChatMessage } from "../../shared/types/rag";
-import { getCitationIndex, remarkCitations } from "../utils/citations";
+import { citesAnySource, getCitationIndex, remarkCitations } from "../utils/citations";
 
 interface ChatMessageListProps {
   messages: ChatMessage[];
@@ -59,6 +59,11 @@ function AssistantMessage({ message, isActive, onSelectSources }: AssistantMessa
           {message.content}
         </Markdown>
       </div>
+      {!citesAnySource(message.content, sourceCount) && (
+        <p className="uncited-notice text-warn">
+          This answer cites no source. Check it against your notes.
+        </p>
+      )}
       {sourceCount > 0 && !isActive && (
         <button
           type="button"
