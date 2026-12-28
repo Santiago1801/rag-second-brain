@@ -3,8 +3,10 @@ import { useEffect, useRef, useState } from "react";
 import { Banner } from "../../shared/components/Banner";
 import type { GroupCategory } from "../../shared/types/group";
 import type { Note } from "../../shared/types/note";
+import { useNoteExport } from "../hooks/useNoteExport";
 import type { NoteDraft } from "../hooks/useNotes";
 import { applyMarkdownSnippet, type MarkdownAction } from "../utils/markdownInsert";
+import { ExportMenu } from "./ExportMenu";
 import { GroupSelector } from "./GroupSelector";
 import { LinkedNotes } from "./LinkedNotes";
 import { MarkdownPreview, type WikilinkNavigation } from "./MarkdownPreview";
@@ -62,6 +64,7 @@ export function NoteEditorPanel({
 }: NoteEditorPanelProps) {
   const [viewMode, setViewMode] = useState<EditorViewMode>("split");
   const [confirmDelete, setConfirmDelete] = useState<boolean>(false);
+  const { exportError, exportNote, dismissExportError } = useNoteExport();
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const tagSelectorRef = useRef<TagSelectorHandle | null>(null);
 
@@ -111,6 +114,7 @@ export function NoteEditorPanel({
   return (
     <section className="note-editor glass" onKeyDown={handleKeyDown}>
       <Banner kind="error" message={error} onDismiss={onDismissBanner} />
+      <Banner kind="error" message={exportError} onDismiss={dismissExportError} />
       <Banner kind="success" message={feedback} onDismiss={onDismissBanner} />
 
       <div className="editor-top">
@@ -155,6 +159,10 @@ export function NoteEditorPanel({
                     ? "Re-index"
                     : "Index"}
               </button>
+              <ExportMenu
+                disabled={busy}
+                onExport={(format) => void exportNote(format, draft.title, draft.content)}
+              />
               <button
                 type="button"
                 className="link-btn link-btn-danger"

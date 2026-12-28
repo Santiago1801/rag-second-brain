@@ -8,7 +8,7 @@ Soporta IA 100 % local mediante **LM Studio**, además de **OpenAI** y **NVIDIA 
 
 ## Características principales
 
-- **Editor Markdown y Gestor de Documentos:** notas locales `.md` con frontmatter YAML en `data/notes/`, barra de formato guiada, vista previa en vivo, grupos, etiquetas y detección de cambios por hash.
+- **Editor Markdown y Gestor de Documentos:** notas locales `.md` con frontmatter YAML en `data/notes/`, barra de formato guiada, vista previa en vivo con enlaces entre secciones, exportación de cada documento a Markdown o PDF, grupos, etiquetas y detección de cambios por hash.
 - **Importación multiformato:** ingesta de `.md`, `.txt`, `.pdf` (`pymupdf`) y `.docx` (`python-docx`) con chunking consciente de estructura e indexación incremental.
 - **Chat RAG híbrido con citas:** combina búsqueda semántica (`pgvector`) y léxica (`tsvector` + índice GIN) mediante Reciprocal Rank Fusion (RRF), con alcance global o filtrado por grupos/documentos e historial local.
 - **Vista Red Neuronal (Grafo Híbrido):** visualización interactiva en Canvas (`react-force-graph-2d`) que diferencia enlaces explícitos (`[[wikilinks]]`, etiquetas compartidas, grupo) en línea sólida y enlaces semánticos en línea punteada con umbral configurable.

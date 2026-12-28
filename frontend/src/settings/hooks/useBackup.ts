@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 
 import type { BackupImportResult } from "../../shared/types/backup";
+import { saveBlob } from "../../shared/utils/saveBlob";
 import { exportBackupZip, importBackupZip } from "../services/backupService";
 
 export interface UseBackupState {
@@ -33,17 +34,7 @@ export function useBackup(onRestoreCompleted?: () => void): UseBackupState {
     setExportMessage(null);
     try {
       const { blob, filename } = await exportBackupZip();
-      const objectUrl = URL.createObjectURL(blob);
-      try {
-        const anchor = document.createElement("a");
-        anchor.href = objectUrl;
-        anchor.download = filename;
-        document.body.appendChild(anchor);
-        anchor.click();
-        anchor.remove();
-      } finally {
-        URL.revokeObjectURL(objectUrl);
-      }
+      saveBlob(blob, filename);
       setExportMessage(`Backup archive downloaded: ${filename}`);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Could not export backup archive.");

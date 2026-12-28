@@ -545,6 +545,20 @@
   font-size: 14px;
 }
 
+/* The export menu is at the right edge of the editor, so it grows to the left. */
+.export-menu {
+  position: relative;
+}
+
+.export-menu .combobox-popover {
+  right: 0;
+  left: auto;
+}
+
+.export-menu .combobox-option:hover {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
 /* --- Connections --- */
 
 .connections-stage {
