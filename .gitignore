@@ -32,3 +32,14 @@ frontend/dist/
 # OS & editor artifacts
 .DS_Store
 Thumbs.db
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Local agent tooling
+.atl/
+.codegraph/
+.claude/settings.local.json
