@@ -1,123 +1,134 @@
-# Segundo Cerebro RAG para Aprendizaje
+# Second Brain RAG
 
-Aplicación web **local-first** y **open-source** que combina un **segundo cerebro** (editor Markdown guiado, importación de documentos, chat RAG con citas verificables y grafo híbrido de conocimiento) con un **modo de aprendizaje activo** (cuestionarios validados y flashcards con repaso espaciado **SM-2** estilo Anki).
+[![CI](https://github.com/Santiago1801/rag-second-brain/actions/workflows/ci.yml/badge.svg)](https://github.com/Santiago1801/rag-second-brain/actions/workflows/ci.yml)
+[![Licencia: AGPL-3.0](https://img.shields.io/badge/licencia-AGPL--3.0-blue)](LICENSE)
 
-Soporta IA 100 % local mediante **LM Studio**, además de **OpenAI** y **NVIDIA NIM**, usando el SDK oficial `openai` y Pydantic sin frameworks RAG como LangChain o LlamaIndex.
+Escribe notas en Markdown, hazles preguntas a una IA que cita sus fuentes y estúdialas con tarjetas de repaso espaciado. Todo puede funcionar en tu equipo, sin enviar tus notas a la nube.
 
----
+> **In English:** a local-first second brain. Write Markdown notes, ask questions answered with citations, explore a knowledge graph, and study with SM-2 flashcards. The interface is in English; the documentation is in Spanish.
 
-## Características principales
+![Chat que responde con citas a las notas](docs/images/chat.png)
 
-- **Editor Markdown y Gestor de Documentos:** notas locales `.md` con frontmatter YAML en `data/notes/`, barra de formato guiada, vista previa en vivo con enlaces entre secciones, exportación de cada documento a Markdown o PDF, grupos, etiquetas y detección de cambios por hash.
-- **Importación multiformato:** ingesta de `.md`, `.txt`, `.pdf` (`pymupdf`) y `.docx` (`python-docx`) con chunking consciente de estructura e indexación incremental.
-- **Chat RAG híbrido con citas:** combina búsqueda semántica (`pgvector`) y léxica (`tsvector` + índice GIN) mediante Reciprocal Rank Fusion (RRF), con alcance global o filtrado por grupos/documentos e historial local.
-- **Vista Red Neuronal (Grafo Híbrido):** visualización interactiva en Canvas (`react-force-graph-2d`) que diferencia enlaces explícitos (`[[wikilinks]]`, etiquetas compartidas, grupo) en línea sólida y enlaces semánticos en línea punteada con umbral configurable.
-- **Modo Aprendizaje Activo (SM-2):** generación estructurada en JSON validada con Pydantic (con reintentos de reparación para modelos locales) de cuestionarios interactivos y flashcards editables organizadas en mazos con programación **SM-2**.
-- **Configuración de IA en la UI y Respaldos `.zip`:** cambio dinámico entre LM Studio, OpenAI y NVIDIA NIM (con Chat y Embeddings desacoplados) guardado en `data/settings.json` (ignorado por Git), y exportación/restauración manual en `.zip` con reindexación automática.
+## Qué puedes hacer
 
----
+- **Escribir y organizar notas:** editor Markdown con vista previa, categorías, etiquetas y enlaces `[[entre notas]]`. Importa `.md`, `.txt`, `.pdf` y `.docx`; exporta a Markdown o PDF.
+- **Preguntar a tus notas:** cada respuesta indica de qué fragmento salió, y un aviso marca las que no citan ninguna fuente.
+- **Ver cómo se relacionan:** un grafo une las notas por enlaces, etiquetas y significado parecido.
+- **Estudiar:** genera cuestionarios y tarjetas desde tus notas, y las repasa con el algoritmo SM-2.
+- **Elegir la IA:** LM Studio en tu equipo, OpenAI o NVIDIA NIM, con el chat y los embeddings por separado.
+- **Respaldar:** guarda y restaura todo en un `.zip`.
 
-## Arquitectura Hexagonal
+| Notas | Grafo | Estudio |
+|---|---|---|
+| ![Editor de notas con vista previa](docs/images/notes.png) | ![Grafo de notas relacionadas](docs/images/graph.png) | ![Tarjetas pendientes de repaso](docs/images/learning.png) |
 
-El backend sigue **Arquitectura Hexagonal / Clean Architecture** con validación automática de fronteras mediante pruebas AST (`test_architecture_boundaries.py`):
+## Inicio rápido
 
-```text
-frontend/src/  (React 18 + TypeScript strict + Vite)
-   │  REST API (/api/v1/*)
-   ▼
-backend/src/rag_brain/
-├── presentation/   (routers FastAPI, DTOs Pydantic, inyección de dependencias)
-├── application/    (casos de uso: notes, ingestion, chat, learning, graph, backup, settings)
-├── domain/         (Python puro: entidades, SM-2, chunking, RRF, grafo, puertos Protocol)
-└── infrastructure/ (PostgreSQL + pgvector/tsvector, OpenAI SDK, parsers, filesystem data/)
-```
+Necesitas [Docker](https://docs.docker.com/get-docker/) con Compose v2 y una de estas opciones de IA:
 
----
+- **Local:** [LM Studio](https://lmstudio.ai/) con un modelo de chat y uno de embeddings, y su servidor activo en el puerto `1234`.
+- **En la nube:** una API key de OpenAI o NVIDIA NIM.
 
-## Inicio rápido (Docker Compose)
-
-Requisitos previos: **Docker Desktop** (o Docker Engine + Compose v2) y, si deseas ejecución 100 % local, **LM Studio** con un modelo de chat y un modelo de embeddings cargados en su servidor local (`puerto 1234`).
+**1. Descarga y arranca la aplicación** (en Linux o macOS usa `cp` en lugar de `Copy-Item`):
 
 ```powershell
-# 1. Crear archivo de variables de entorno local desde la plantilla
+git clone https://github.com/Santiago1801/rag-second-brain.git
+cd rag-second-brain
 Copy-Item .env.example .env
-
-# 2. Construir y levantar PostgreSQL (pgvector), backend FastAPI y frontend Vite
 docker compose up --build -d
-
-# 3. Aplicar migraciones Alembic (habilita pgvector y crea todas las tablas)
 docker compose exec backend uv run --no-dev python -m alembic upgrade head
 ```
 
-Servicios disponibles tras el arranque:
+**2. Conecta la IA.** Abre <http://localhost:5173>, entra a **Settings**, elige el proveedor y los modelos, y pulsa **Test Connection**.
 
-| Servicio | URL | Propósito |
+**3. Crea una nota y pregúntale algo** en **RAG Chat**.
+
+La API queda en <http://localhost:8000>, con su documentación interactiva en [`/docs`](http://localhost:8000/docs).
+
+> En Linux, LM Studio debe aceptar conexiones desde Docker: activa **Serve on Local Network** en su servidor.
+
+## Qué modelos usar
+
+| Proveedor | Chat | Embeddings (dimensiones) |
 |---|---|---|
-| **Frontend (React + Vite)** | `http://localhost:5173` | Notas, Chat RAG, Grafo Híbrido, Modo Aprendizaje SM-2 y Configuración/Respaldos |
-| **Backend API (FastAPI)** | `http://localhost:8000` | Endpoints REST (`/api/v1/health`, `/notes`, `/documents`, `/chat`, `/learning`, `/graph`, `/backup`, `/settings/ai`) |
-| **Documentación OpenAPI** | `http://localhost:8000/docs` | Explorador interactivo Swagger |
-| **PostgreSQL 16 + pgvector** | `localhost:5432` | Almacenamiento transaccional, full-text (`tsvector`) y vectorial (`pgvector`) |
+| LM Studio | `openai/gpt-oss-20b` | `text-embedding-bge-m3` (1024) |
+| OpenAI | `gpt-4o-mini` | `text-embedding-3-small` (1536) |
+| NVIDIA NIM | `meta/llama-3.1-8b-instruct` | `nvidia/nv-embedqa-e5-v5` (1024) |
 
----
+La combinación de LM Studio es la que se probó más a fondo con notas en español: ocupa unos 13 GB de memoria de video. Con menos memoria, usa un modelo de chat más pequeño.
 
-## Proveedores de IA soportados
+**Si cambias el modelo de embeddings, pulsa Reindex all en Notes.** Los vectores de dos modelos distintos no son comparables.
 
-Puedes elegir el proveedor desde `.env` o directamente desde **Settings & Status → AI Provider Configuration** (con presets de un clic y botón **Test Connection**):
+## Privacidad y límites
 
-| Proveedor | Base URL | Modelo de Chat sugerido | Modelo de Embeddings sugerido (dim.) | API Key |
-|---|---|---|---|---|
-| **LM Studio (Docker)** | `http://host.docker.internal:1234/v1` | Modelo cargado localmente | `text-embedding-bge-m3` (`1024`) | `lm-studio` (no requiere clave real) |
-| **LM Studio (Local)** | `http://localhost:1234/v1` | Modelo cargado localmente | `text-embedding-bge-m3` (`1024`) | `lm-studio` (no requiere clave real) |
-| **OpenAI** | `https://api.openai.com/v1` | `gpt-4o-mini` | `text-embedding-3-small` (`1536`) | Clave `sk-...` (solo local) |
-| **NVIDIA NIM** | `https://integrate.api.nvidia.com/v1` | `meta/llama-3.1-8b-instruct` | `nvidia/nv-embedqa-e5-v5` (`1024`) | Clave `nvapi-...` (solo local) |
+- **Tus datos se quedan en `data/` y en tu base PostgreSQL local.** Git ignora las notas, los archivos importados, `.env` y las API keys.
+- **Con OpenAI o NVIDIA NIM, parte de tus notas se envía a ese proveedor.** Con LM Studio, no sale nada de tu equipo.
+- **No la expongas a internet sin protección.** El login está desactivado por defecto; antes de usar un servidor, sigue [docs/09-autenticacion.md](docs/09-autenticacion.md).
+- **La IA puede equivocarse, incluso cuando cita una fuente.** Abre la cita antes de confiar en un dato importante.
 
-> Chat y Embeddings están **desacoplados**: puedes combinar, por ejemplo, chat en OpenAI o NVIDIA NIM con embeddings locales en LM Studio. Si cambias el modelo o dimensión de embeddings, ejecuta **Reindex All** desde la vista de notas.
+Más detalles y cómo reportar una vulnerabilidad: [SECURITY.md](SECURITY.md).
 
----
+## Cómo funciona
 
-## Verificación local y pruebas (sin Docker)
+```mermaid
+flowchart LR
+    N[Notas y documentos] --> F[Fragmentos por sección]
+    F --> DB[(PostgreSQL + pgvector)]
+    P[Pregunta] --> S[Búsqueda por significado]
+    P --> T[Búsqueda por palabras]
+    DB --> S
+    DB --> T
+    S --> R[Fusión de resultados RRF]
+    T --> R
+    R --> M[Modelo de chat]
+    M --> A[Respuesta con citas]
+```
 
-Todas las pruebas unitarias del núcleo corren de forma determinista sin levantar PostgreSQL ni LM Studio:
+El backend usa FastAPI con arquitectura hexagonal; el frontend, React y TypeScript. No depende de LangChain ni LlamaIndex: el proyecto también sirve para aprender cómo funciona un RAG por dentro.
+
+```text
+backend/src/rag_brain/
+├── domain/          reglas en Python puro, sin frameworks
+├── application/     casos de uso
+├── infrastructure/  PostgreSQL, IA, lectura de documentos y archivos
+└── presentation/    API FastAPI
+frontend/src/        un módulo por pantalla: notes, chat, graph, learning, settings
+```
+
+## Desarrollo
+
+Las pruebas no necesitan Docker, base de datos ni modelos:
 
 ```powershell
-# Backend: instalar dependencias, ejecutar pruebas unitarias, linter y verificar migraciones
 cd backend
 uv sync
-uv run python -m pytest -v
-uv run ruff check .
-uv run python -m alembic history
+uv run python -m pytest -q
 
-# Frontend: instalar dependencias, validar TypeScript estricto y compilar bundle de producción
 cd ..\frontend
-npm install
-npx tsc --noEmit
+npm ci
+npm test
 npm run build
 ```
 
----
+Lee [CONTRIBUTING.md](CONTRIBUTING.md) antes de proponer un cambio.
 
-## Seguridad y privacidad local
+## Documentación
 
-- Tus archivos personales viven en `data/notes/` y `data/imports/`, y la configuración de proveedores desde la UI en `data/settings.json`.
-- `.env` y todo el contenido de `data/*` (excepto `.gitkeep`) están excluidos en `.gitignore`.
-- Los respaldos manuales `.zip` incluyen tus notas, archivos importados y tablas lógicas de PostgreSQL, pero **nunca** exportan `.env`, `data/settings.json` ni claves API.
-- Si vas a desplegar la app en un servidor, activa el login con `AUTH_ENABLED`, `AUTH_USERNAME` y `AUTH_PASSWORD` en `.env` y usa HTTPS: ver [docs/09-autenticacion.md](docs/09-autenticacion.md).
+Las guías explican qué se construyó, por qué y cómo recrearlo desde una carpeta vacía.
 
----
-
-## Documentación educativa (reproducible desde cero)
-
-Este repositorio documenta paso a paso cada fase para poder reconstruir el proyecto completo desde una carpeta vacía:
-
-| Documento | Contenido |
+| Guía | Tema |
 |---|---|
-| [docs/planeacion.md](docs/planeacion.md) | Alcance, decisiones de arquitectura, stack y hoja de ruta por fases. |
-| [docs/01-setup-inicial.md](docs/01-setup-inicial.md) | Creación inicial del monorepo, Docker Compose (`pgvector`), FastAPI hexagonal y React + Vite. |
-| [docs/02-notas-markdown-y-persistencia.md](docs/02-notas-markdown-y-persistencia.md) | Persistencia en PostgreSQL (`documents`), CRUD de notas `.md` con frontmatter y editor guiado. |
-| [docs/03-pipeline-rag-y-chat.md](docs/03-pipeline-rag-y-chat.md) | Ingesta de archivos, chunking Markdown, búsqueda híbrida `pgvector` + `tsvector` (RRF) y chat RAG con citas. |
-| [docs/04-modo-aprendizaje-y-sm2.md](docs/04-modo-aprendizaje-y-sm2.md) | Modo aprendizaje activo: cuestionarios validados (JSON + Pydantic), flashcards editables, mazos y algoritmo **SM-2**. |
-| [docs/05-grafo-hibrido-red-neuronal.md](docs/05-grafo-hibrido-red-neuronal.md) | Grafo híbrido ("Vista Red Neuronal"): centroides L2, caché semántica en PostgreSQL, Canvas `react-force-graph-2d` y estudio por clústeres. |
-| [docs/06-respaldos-y-publicacion.md](docs/06-respaldos-y-publicacion.md) | Parser `.docx` (OCP), respaldos manuales `.zip` con protección *Zip Slip*, configuración dinámica de IA (LM Studio / OpenAI / NVIDIA NIM) y checklist open-source. |
-| [docs/08-interfaz-cristal.md](docs/08-interfaz-cristal.md) | Interfaz "Cristal": tokens CSS, fondo de estrellas, navegación, pantallas de estudio sin distracciones y estructura del frontend. |
-| [docs/09-autenticacion.md](docs/09-autenticacion.md) | Login opcional de un único usuario desde `.env` y despliegue en un servidor con HTTPS. |
-| [AGENTS.md](AGENTS.md) | Contrato de Arquitectura Hexagonal, principios SOLID y reglas de calidad del proyecto. |
+| [Planeación](docs/planeacion.md) | Alcance, decisiones y fases |
+| [01](docs/01-setup-inicial.md) | Creación del proyecto y Docker |
+| [02](docs/02-notas-markdown-y-persistencia.md) | Notas Markdown y exportación |
+| [03](docs/03-pipeline-rag-y-chat.md) | Búsqueda híbrida, chat y pruebas de calidad |
+| [04](docs/04-modo-aprendizaje-y-sm2.md) | Cuestionarios, tarjetas y SM-2 |
+| [05](docs/05-grafo-hibrido-red-neuronal.md) | Grafo de conocimiento |
+| [06](docs/06-respaldos-y-publicacion.md) | Respaldos, proveedores de IA y publicación |
+| [07](docs/07-gestion-de-categorias-grupos.md) | Categorías |
+| [08](docs/08-interfaz-cristal.md) | Interfaz |
+| [09](docs/09-autenticacion.md) | Login y despliegue en un servidor |
+
+## Licencia
+
+[GNU AGPL-3.0](LICENSE). Puedes usar, modificar y compartir el proyecto; si distribuyes una versión modificada o la ofreces por red, debes compartir su código bajo la misma licencia. Se eligió por compatibilidad con [PyMuPDF](https://pymupdf.readthedocs.io/en/latest/about.html#license-and-copyright), que lee los PDF. La fuente Inter conserva su propia licencia OFL.
